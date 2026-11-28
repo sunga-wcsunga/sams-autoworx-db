@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SAM'S Autoworx & Auto Detailing - MySQL Portal</title>
+  <style>
+    body { font-family: Tahoma, sans-serif; background: #f4f4f6; margin: 0; padding: 20px; }
+    .container { max-width: 1060px; margin: auto; background: #fff; padding: 24px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .header { background: #111; color: #eab308; padding: 16px 20px; border-radius: 6px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; }
+    .header h2 { margin: 0; } .header p { margin: 4px 0 0; color: #ccc; font-size: 13px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+    .tab-btn { background: #e2e8f0; color: #1e293b; }
+    .tab-btn.active { background: #111; color: #eab308; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .split-box { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 14px 0; }
+    .card { background: #f8fafc; border: 1px solid #cbd5e1; padding: 14px; border-radius: 6px; }
+    .card h4 { margin: 0 0 10px; color: #0f172a; }
+    label { font-size: 12px; font-weight: bold; display: block; margin-bottom: 4px; }
+    .opt { font-weight: normal; color: #64748b; }
+    input, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+    button { background: #eab308; border: none; padding: 9px 14px; font-weight: bold; border-radius: 4px; cursor: pointer; }
+    button:hover { background: #ca8a04; color: #fff; }
+    .btn-dark { background: #1e293b; color: #fff; }
+    .btn-dark:hover { background: #334155; }
+    .btn-danger { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; }
+    .btn-danger:hover { background: #b91c1c; }
+    .reg-box { background: #fefce8; border: 1px solid #fde047; padding: 16px; border-radius: 6px; margin-bottom: 18px; display: none; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    th { background: #1e293b; color: #fff; }
+    .badge-part { background: #dbeafe; color: #1e40af; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+    .badge-srv { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+    .total-bar { text-align: right; font-size: 18px; font-weight: bold; margin: 14px 0; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div>
+      <h2>SAM'S AUTOWORX & AUTO DETAILING</h2>
+      <p>Khu Building, Yakapin Ext., Cagayan de Oro City 9000 | Live MySQL Database System</p>
+    </div>
+    <button onclick="toggleRegBox()">+ Register Customer & Vehicle</button>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" id="tabBtnJo" onclick="switchTab('jo')">1. Quotation & Job Orders</button>
+    <button class="tab-btn" id="tabBtnParts" onclick="switchTab('parts')">2. Parts Inventory (Full CRUD)</button>
+  </div>
+
+  <!-- Registration Drawer (Auto Customer ID, Plate No. = Vehicle PK) -->
+  <div class="reg-box" id="regBox">
+    <h3 style="margin-top:0;">New Customer & Vehicle Registration <span class="opt">(Customer ID auto-generated; Plate No. is Vehicle PK)</span></h3>
+    <div class="grid-4">
+      <div><label>FULL NAME *</label><input id="regName" placeholder="e.g. Hailie Jade Acuzar"></div>
+      <div><label>CONTACT # *</label><input id="regContact" placeholder="e.g. 0917 153 4439"></div>
+      <div><label>EMAIL <span class="opt">(Optional)</span></label><input id="regEmail" placeholder="hjacuzar@gmail.com"></div>
+      <div><label>ADDRESS <span class="opt">(Optional)</span></label><input id="regAddress" placeholder="Cagayan de Oro City"></div>
+    </div>
+    <div class="grid-4">
+      <div><label>PLATE NO. (UNIQUE PK) *</label><input id="regPlate" placeholder="Any plate or sticker"></div>
+      <div><label>MAKE *</label><input id="regMake" placeholder="e.g. Mitsubishi"></div>
+      <div><label>MODEL *</label><input id="regModel" placeholder="e.g. Mirage"></div>
+      <div><label>YEAR & COLOR <span class="opt">(Optional)</span></label>
+        <div style="display:flex; gap:6px;">
+          <input type="number" id="regYear" placeholder="2024" style="width:45%;">
+          <input id="regColor" placeholder="Red" style="width:55%;">
+        </div>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <button class="btn-dark" onclick="registerCustomerVehicle()">Save Customer & Vehicle</button>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       TAB 1: QUOTATION & JOB ORDERS
+       ======================================================================== -->
+  <div id="viewJo">
+    <div class="grid">
+      <div>
+        <label>PLATE NO. (Try: KAD-4821, KAE-9104)</label>
+        <div style="display:flex; gap:6px;">
+          <input id="plateInput" placeholder="Enter Plate No.">
+          <button onclick="lookupPlate()">Search</button>
+        </div>
+      </div>
+      <div><label>CUSTOMER (AUTO-ID)</label><input id="custName" readonly></div>
+      <div><label>VEHICLE MAKE & MODEL</label><input id="makeModel" readonly></div>
+    </div>
+
+    <div class="grid">
+      <div><label>J.O # (AUTO-GENERATED)</label><input id="joNumber" readonly style="background:#f1f5f9; font-weight:bold;"></div>
+      <div><label>GENERAL NOTES <span class="opt">(Optional)</span></label><input id="genDesc" placeholder="e.g. Full PMS & Ceramic Detailing"></div>
+      <div><label>PREPARED BY</label><input value="Wencie Sunga (STF-001)" readonly></div>
+    </div>
+
+    <!-- SEPARATED PARTS vs. SERVICES ENTRY -->
+    <div class="split-box">
+      <!-- LEFT CARD: ADD PART FROM INVENTORY -->
+      <div class="card">
+        <h4>A. Add Spare Part (From Inventory)</h4>
+        <label>SELECT PART</label>
+        <select id="partSelect" onchange="syncPartPrice()" style="margin-bottom:8px;"></select>
+        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px; align-items:end;">
+          <div><label>QUANTITY</label><input type="number" id="partQty" value="1" min="1"></div>
+          <div><label>UNIT PRICE (₱)</label><input type="number" id="partPrice" step="0.01"></div>
+          <button onclick="addPartItem()">+ Add Part</button>
+        </div>
+      </div>
+
+      <!-- RIGHT CARD: ADD SPECIFIC SERVICE (CUSTOM PRICE PER CAR) -->
+      <div class="card">
+        <h4>B. Add Specific Service (Custom Price per Vehicle)</h4>
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+          <select id="serviceSelect" onchange="fillServiceSpec()" style="flex:2;"></select>
+          <button type="button" class="btn-dark" onclick="addNewServiceCatalog()" title="Save new service to catalog">+ New Type</button>
+        </div>
+        <label>SPECIFIC SERVICE DESCRIPTION *</label>
+        <input id="serviceSpecInput" placeholder="e.g. Ceramic Coating - SUV Size / Underchassis Wash" style="margin-bottom:8px;">
+        <div style="display:grid; grid-template-columns: 1fr 1.2fr 1fr; gap:8px; align-items:end;">
+          <div><label>QTY</label><input type="number" id="serviceQty" value="1" min="1"></div>
+          <div><label>SERVICE PRICE (₱) *</label><input type="number" id="servicePrice" placeholder="e.g. 15000" step="0.01"></div>
+          <button onclick="addServiceItem()">+ Add Service</button>
+        </div>
+      </div>
+    </div>
+
+    <table>
+      <thead><tr><th>TYPE</th><th>QTY</th><th>SPECIFIC DESCRIPTION</th><th>UNIT PRICE</th><th>TOTAL</th><th>REMOVE</th></tr></thead>
+      <tbody id="itemsBody"></tbody>
+    </table>
+
+    <div class="total-bar">GRAND TOTAL: ₱<span id="grandTotal">0.00</span></div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <label><input type="checkbox" id="conformeCheck" style="width:auto;"> Client Signed CONFORME (Approve & Deduct Part Stock Immediately)</label>
+      <button onclick="submitJobOrder()">Save Job Order to MySQL</button>
+    </div>
+
+    <hr style="margin:24px 0;">
+    <h3>Live MySQL `job_order` Table Records</h3>
+    <table>
+      <thead><tr><th>J.O #</th><th>DATE</th><th>PLATE NO.</th><th>CUSTOMER</th><th>GRAND TOTAL</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
+      <tbody id="joTableBody"></tbody>
+    </table>
+  </div>
+
+  <!-- ========================================================================
+       TAB 2: PARTS INVENTORY FULL CRUD
+       ======================================================================== -->
+  <div id="viewParts" style="display:none;">
+    <h3>Parts Inventory Management (`part_inventory` CRUD)</h3>
+    <div class="card" style="margin-bottom:16px;">
+      <h4>Add New Spare Part</h4>
+      <div class="grid-4">
+        <div><label>PART CODE *</label><input id="newPartCode" placeholder="e.g. PRT-AIR-01"></div>
+        <div><label>PART NAME *</label><input id="newPartName" placeholder="e.g. Engine Air Filter"></div>
+        <div><label>UNIT PRICE (₱) *</label><input type="number" id="newPartPrice" placeholder="650.00"></div>
+        <div><label>INITIAL STOCK *</label><input type="number" id="newPartStock" value="20"></div>
+      </div>
+      <div style="text-align:right;"><button class="btn-dark" onclick="createPart()">+ Add Part to Inventory</button></div>
+    </div>
+
+    <table>
+      <thead><tr><th>CODE</th><th>PART NAME</th><th>UNIT PRICE (₱)</th><th>STOCK QTY</th><th>ACTIONS</th></tr></thead>
+      <tbody id="partsCrudBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  let selectedPlateNo = null;
+  let partsList = [];
+  let servicesList = [];
+  let currentItems = [];
+
+  function switchTab(tab) {
+    document.getElementById('viewJo').style.display = tab === 'jo' ? 'block' : 'none';
+    document.getElementById('viewParts').style.display = tab === 'parts' ? 'block' : 'none';
+    document.getElementById('tabBtnJo').classList.toggle('active', tab === 'jo');
+    document.getElementById('tabBtnParts').classList.toggle('active', tab === 'parts');
+  }
+
+  function toggleRegBox() {
+    const box = document.getElementById('regBox');
+    box.style.display = box.style.display === 'block' ? 'none' : 'block';
+  }
+
+  async function init() {
+    const res = await fetch('/api/init');
+    const data = await res.json();
+    if (!res.ok) return alert('MySQL Error: ' + data.error);
+
+    partsList = data.parts;
+    servicesList = data.services;
+    document.getElementById('joNumber').value = data.nextJoDisplay;
+
+    // Populate Parts dropdown
+    const pSel = document.getElementById('partSelect');
+    pSel.innerHTML = partsList.map(p =>
+      `<option value="${p.part_id}" data-price="${p.unit_price}" data-name="${p.part_name}">
+        ${p.part_name} (Stock: ${p.stock_qty})
+      </option>`
+    ).join('');
+    syncPartPrice();
+
+    // Populate Parts CRUD table
+    document.getElementById('partsCrudBody').innerHTML = partsList.map(p => `
+      <tr>
+        <td><b>${p.part_code}</b></td>
+        <td><input id="pname_${p.part_id}" value="${p.part_name}"></td>
+        <td><input type="number" id="pprice_${p.part_id}" value="${p.unit_price}"></td>
+        <td><input type="number" id="pstock_${p.part_id}" value="${p.stock_qty}" style="width:80px;"></td>
+        <td style="display:flex; gap:6px;">
+          <button onclick="updatePart(${p.part_id})">Update</button>
+          <button class="btn-danger" onclick="deletePart(${p.part_id})">Delete</button>
+        </td>
+      </tr>
+    `).join('');
+
+    // Populate Service Types dropdown
+    const sSel = document.getElementById('serviceSelect');
+    sSel.innerHTML = `<option value="">-- Choose Service Preset or Type Custom Below --</option>` +
+      servicesList.map(s => `<option value="${s.service_name}">${s.service_name} (${s.category})</option>`).join('');
+
+    // Populate Job Orders table with interactive Status Dropdown
+    const statuses = ['Quoted', 'Approved', 'In Progress', 'Completed', 'Paid'];
+    document.getElementById('joTableBody').innerHTML = data.jobOrders.map(jo => `
+      <tr>
+        <td><b>${jo.jo_display}</b></td>
+        <td>${jo.jo_date.slice(0,10)}</td>
+        <td>${jo.plate_no}</td>
+        <td>${jo.full_name} <span class="opt">(${jo.cust_display})</span></td>
+        <td>₱${Number(jo.grand_total).toLocaleString()}</td>
+        <td>
+          <select onchange="changeJoStatus(${jo.jo_id}, this.value)" style="padding:5px; font-weight:bold;">
+            ${statuses.map(st => `<option value="${st}" ${jo.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+          </select>
+        </td>
+        <td>
+          <button class="btn-danger" onclick="deleteJO(${jo.jo_id})">Delete</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function syncPartPrice() {
+    const sel = document.getElementById('partSelect');
+    if (sel.selectedIndex >= 0) {
+      document.getElementById('partPrice').value = sel.options[sel.selectedIndex].dataset.price;
+    }
+  }
+
+  function fillServiceSpec() {
+    const val = document.getElementById('serviceSelect').value;
+    if (val) document.getElementById('serviceSpecInput').value = val;
+  }
+
+  async function addNewServiceCatalog() {
+    const name = prompt('Enter new Service Type name (e.g., Undercoating & Rustproofing):');
+    if (!name || !name.trim()) return;
+    const res = await fetch('/api/services', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ service_name: name.trim(), category: 'Mechanical' })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert('Error: ' + data.error);
+    await init();
+    document.getElementById('serviceSpecInput').value = name.trim();
+  }
+
+  async function registerCustomerVehicle() {
+    const payload = {
+      full_name: document.getElementById('regName').value.trim(),
+      contact_no: document.getElementById('regContact').value.trim(),
+      email: document.getElementById('regEmail').value.trim(),
+      address: document.getElementById('regAddress').value.trim(),
+      plate_no: document.getElementById('regPlate').value.trim(),
+      make: document.getElementById('regMake').value.trim(),
+      model: document.getElementById('regModel').value.trim(),
+      year_model: document.getElementById('regYear').value.trim(),
+      color: document.getElementById('regColor').value.trim()
+    };
+    if (!payload.full_name || !payload.contact_no || !payload.plate_no || !payload.make || !payload.model) {
+      return alert('Please complete Full Name, Contact #, Plate No., Make, and Model.');
+    }
+    const res = await fetch('/api/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) return alert('MySQL Error: ' + data.error);
+    alert(data.message);
+    document.getElementById('regBox').style.display = 'none';
+    document.getElementById('plateInput').value = data.plate_no;
+    lookupPlate();
+  }
+
+  async function lookupPlate() {
+    const plate = document.getElementById('plateInput').value.trim();
+    const res = await fetch(`/api/vehicles/${encodeURIComponent(plate)}`);
+    if (!res.ok) return alert('Plate number not found!');
+    const v = await res.json();
+    selectedPlateNo = v.plate_no;
+    document.getElementById('custName').value = `${v.full_name} (${v.cust_display})`;
+    document.getElementById('makeModel').value = `${v.make} ${v.model}`;
+  }
+
+  function addPartItem() {
+    const sel = document.getElementById('partSelect');
+    const opt = sel.options[sel.selectedIndex];
+    const qty = parseInt(document.getElementById('partQty').value, 10);
+    const price = parseFloat(document.getElementById('partPrice').value);
+    if (!qty || isNaN(price)) return alert('Enter valid part quantity and price.');
+    currentItems.push({ item_type: 'Part', part_id: parseInt(sel.value, 10), description: opt.dataset.name, quantity: qty, unit_price: price });
+    renderItems();
+  }
+
+  function addServiceItem() {
+    const desc = document.getElementById('serviceSpecInput').value.trim();
+    const qty = parseInt(document.getElementById('serviceQty').value, 10);
+    const price = parseFloat(document.getElementById('servicePrice').value);
+    if (!desc || isNaN(price) || price <= 0) return alert('Enter the specific service description and its price for this vehicle.');
+    currentItems.push({ item_type: 'Service', part_id: null, description: desc, quantity: qty || 1, unit_price: price });
+    document.getElementById('serviceSpecInput').value = '';
+    document.getElementById('servicePrice').value = '';
+    renderItems();
+  }
+
+  function removeLineItem(idx) {
+    currentItems.splice(idx, 1);
+    renderItems();
+  }
+
+  function renderItems() {
+    let sum = 0;
+    document.getElementById('itemsBody').innerHTML = currentItems.map((i, idx) => {
+      const sub = i.quantity * i.unit_price;
+      sum += sub;
+      const badge = i.item_type === 'Part' ? `<span class="badge-part">PART</span>` : `<span class="badge-srv">SERVICE</span>`;
+      return `<tr>
+        <td>${badge}</td>
+        <td>${i.quantity}</td>
+        <td>${i.description}</td>
+        <td>₱${i.unit_price.toFixed(2)}</td>
+        <td>₱${sub.toFixed(2)}</td>
+        <td><button class="btn-danger" onclick="removeLineItem(${idx})">Remove</button></td>
+      </tr>`;
+    }).join('');
+    document.getElementById('grandTotal').textContent = sum.toLocaleString('en-PH', { minimumFractionDigits: 2 });
+  }
+
+  async function submitJobOrder() {
+    if (!selectedPlateNo || currentItems.length === 0) return alert('Search a vehicle by Plate No. and add at least 1 Part or Service.');
+    const res = await fetch('/api/job-orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        plate_no: selectedPlateNo,
+        general_description: document.getElementById('genDesc').value.trim(),
+        conforme_signed: document.getElementById('conformeCheck').checked,
+        items: currentItems
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert('MySQL Error: ' + data.error);
+    alert(data.message);
+    currentItems = [];
+    renderItems();
+    init();
+  }
+
+  async function changeJoStatus(joId, newStatus) {
+    const res = await fetch(`/api/job-orders/${joId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert('MySQL Error: ' + data.error);
+    if (newStatus === 'Approved') {
+      alert('Status set to Approved! MySQL trigger deducted part inventory.');
+    }
+    init();
+  }
+
+  async function deleteJO(joId) {
+    if (!confirm('Delete this Job Order and its line items from MySQL?')) return;
+    const res = await fetch(`/api/job-orders/${joId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) return alert('Error: ' + data.error);
+    init();
+  }
+
+  // PARTS CRUD FUNCTIONS
+  async function createPart() {
+    const payload = {
+      part_code: document.getElementById('newPartCode').value.trim(),
+      part_name: document.getElementById('newPartName').value.trim(),
+      unit_price: document.getElementById('newPartPrice').value,
+      stock_qty: document.getElementById('newPartStock').value
+    };
+    if (!payload.part_code || !payload.part_name || !payload.unit_price) return alert('Complete Part Code, Name, and Price.');
+    const res = await fetch('/api/parts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) return alert('Error: ' + data.error);
+    alert(data.message);
+    init();
+  }
+
+  async function updatePart(partId) {
+    const res = await fetch(`/api/parts/${partId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        part_name: document.getElementById(`pname_${partId}`).value,
+        unit_price: document.getElementById(`pprice_${partId}`).value,
+        stock_qty: document.getElementById(`pstock_${partId}`).value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert('Error: ' + data.error);
+    alert(data.message);
+    init();
+  }
+
+  async function deletePart(partId) {
+    if (!confirm('Delete this part from inventory?')) return;
+    const res = await fetch(`/api/parts/${partId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error);
+    init();
+  }
+
+  init();
+</script>
+</body>
+</html>
