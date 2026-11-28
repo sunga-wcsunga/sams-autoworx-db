@@ -11,7 +11,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const pool = mysql.createPool({
   host: 'localhost',
   user: 'root',
-  password: '', // Leave '' empty if using XAMPP default
+  password: '', // <-- ENTER YOUR MYSQL PASSWORD HERE
   database: 'sams_autoworx_db'
 });
 
@@ -58,7 +58,45 @@ app.get('/api/init', async (req, res) => {
   }
 });
 
-// 2. GET: Lookup Vehicle & Owner by PLATE NO.
+// 2. GET: Single Job Order Full Breakdown (For View / Print Modal)
+app.get('/api/job-orders/:joId', async (req, res) => {
+  try {
+    const [joRows] = await pool.query(
+      `SELECT jo.*, v.make, v.model, v.year_model, v.color,
+              c.customer_id, c.full_name, c.contact_no, c.address,
+              adv.full_name AS advisor_name
+       FROM job_order jo
+       JOIN vehicle v ON jo.plate_no = v.plate_no
+       JOIN customer c ON v.customer_id = c.customer_id
+       JOIN employee adv ON jo.prepared_by_emp_id = adv.employee_id
+       WHERE jo.jo_id = ?`,
+      [req.params.joId]
+    );
+    if (joRows.length === 0) return res.status(404).json({ error: 'Job Order not found' });
+
+    const [items] = await pool.query(
+      `SELECT li.*, p.part_code, e.full_name AS worker_name, e.role AS worker_role
+       FROM jo_line_item li
+       LEFT JOIN part_inventory p ON li.part_id = p.part_id
+       LEFT JOIN employee e ON li.assigned_employee_id = e.employee_id
+       WHERE li.jo_id = ?
+       ORDER BY li.item_type DESC, li.line_item_id ASC`,
+      [req.params.joId]
+    );
+
+    const header = joRows[0];
+    res.json({
+      ...header,
+      jo_display: fmtJo(header.jo_id),
+      cust_display: fmtCust(header.customer_id),
+      items
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3. GET: Lookup Vehicle & Owner by PLATE NO.
 app.get('/api/vehicles/:plateNo', async (req, res) => {
   try {
     const [rows] = await pool.execute(
@@ -75,7 +113,7 @@ app.get('/api/vehicles/:plateNo', async (req, res) => {
   }
 });
 
-// 3. POST: Register New Customer & Vehicle
+// 4. POST: Register New Customer & Vehicle
 app.post('/api/customers', async (req, res) => {
   const conn = await pool.getConnection();
   try {
@@ -199,13 +237,27 @@ app.post('/api/services', async (req, res) => {
 });
 
 // ============================================================================
-// JOB ORDERS (With Assigned Technician per Service + Status Transitions)
+// JOB ORDERS (With Stock Guardrails, Restock on Delete, & Status Transitions)
 // ============================================================================
 app.post('/api/job-orders', async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
     const { plate_no, prepared_by_emp_id, general_description, conforme_signed, items } = req.body;
+
+    // Validate stock availability before inserting
+    for (const item of items) {
+      if (item.item_type === 'Part' && item.part_id) {
+        const [[part]] = await conn.execute(
+          `SELECT part_name, stock_qty FROM part_inventory WHERE part_id = ?`,
+          [item.part_id]
+        );
+        if (!part || part.stock_qty < item.quantity) {
+          throw new Error(`Insufficient stock for "${item.description}" (Available: ${part ? part.stock_qty : 0}, Requested: ${item.quantity}).`);
+        }
+      }
+    }
+
     const status = conforme_signed ? 'Approved' : 'Quoted';
     const conforme_date = conforme_signed ? new Date().toISOString().slice(0, 10) : null;
 
@@ -246,18 +298,36 @@ app.post('/api/job-orders', async (req, res) => {
     res.status(201).json({ message: `Saved ${fmtJo(newJoId)} to MySQL!` });
   } catch (err) {
     await conn.rollback();
-    res.status(500).json({ error: err.message });
+    res.status(400).json({ error: err.message });
   } finally {
     conn.release();
   }
 });
 
 app.patch('/api/job-orders/:joId/status', async (req, res) => {
+  const conn = await pool.getConnection();
   try {
+    await conn.beginTransaction();
     const { status } = req.body;
+    const [[currentJo]] = await conn.execute(`SELECT status FROM job_order WHERE jo_id = ?`, [req.params.joId]);
+
+    // If moving from Quoted to Approved, check stock levels first
+    if (currentJo && currentJo.status === 'Quoted' && status === 'Approved') {
+      const [shortages] = await conn.execute(
+        `SELECT p.part_name, p.stock_qty, li.quantity
+         FROM jo_line_item li
+         JOIN part_inventory p ON li.part_id = p.part_id
+         WHERE li.jo_id = ? AND li.item_type = 'Part' AND p.stock_qty < li.quantity`,
+        [req.params.joId]
+      );
+      if (shortages.length > 0) {
+        throw new Error(`Cannot approve: Insufficient stock for ${shortages[0].part_name} (In stock: ${shortages[0].stock_qty}, Needed: ${shortages[0].quantity}).`);
+      }
+    }
+
     const isApprovedOrBeyond = ['Approved', 'In Progress', 'Completed', 'Paid'].includes(status);
 
-    await pool.execute(
+    await conn.execute(
       `UPDATE job_order
        SET status = ?,
            conforme_signed = ?,
@@ -265,18 +335,41 @@ app.patch('/api/job-orders/:joId/status', async (req, res) => {
        WHERE jo_id = ?`,
       [status, isApprovedOrBeyond, isApprovedOrBeyond, req.params.joId]
     );
+    await conn.commit();
     res.json({ message: `Status updated to "${status}"!` });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    await conn.rollback();
+    res.status(400).json({ error: err.message });
+  } finally {
+    conn.release();
   }
 });
 
 app.delete('/api/job-orders/:joId', async (req, res) => {
+  const conn = await pool.getConnection();
   try {
-    await pool.execute(`DELETE FROM job_order WHERE jo_id = ?`, [req.params.joId]);
-    res.json({ message: 'Job Order deleted from MySQL!' });
+    await conn.beginTransaction();
+    const [[jo]] = await conn.execute(`SELECT status FROM job_order WHERE jo_id = ?`, [req.params.joId]);
+
+    // Restore part stock if an Approved / In Progress Job Order is deleted
+    if (jo && ['Approved', 'In Progress'].includes(jo.status)) {
+      await conn.execute(
+        `UPDATE part_inventory p
+         JOIN jo_line_item li ON p.part_id = li.part_id
+         SET p.stock_qty = p.stock_qty + li.quantity
+         WHERE li.jo_id = ? AND li.item_type = 'Part'`,
+        [req.params.joId]
+      );
+    }
+
+    await conn.execute(`DELETE FROM job_order WHERE jo_id = ?`, [req.params.joId]);
+    await conn.commit();
+    res.json({ message: 'Job Order deleted (and unused part stock restored if applicable)!' });
   } catch (err) {
+    await conn.rollback();
     res.status(500).json({ error: err.message });
+  } finally {
+    conn.release();
   }
 });
 
