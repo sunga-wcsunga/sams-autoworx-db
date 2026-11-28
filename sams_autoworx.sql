@@ -2,7 +2,7 @@ DROP DATABASE IF EXISTS sams_autoworx_db;
 CREATE DATABASE sams_autoworx_db;
 USE sams_autoworx_db;
 
--- 1. CUSTOMER
+-- Customer
 CREATE TABLE customer (
     customer_id INT AUTO_INCREMENT PRIMARY KEY,
     full_name   VARCHAR(80) NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE customer (
     address     VARCHAR(150) NULL
 );
 
--- 2. VEHICLE
+-- vehicle
 CREATE TABLE vehicle (
     plate_no    VARCHAR(30) PRIMARY KEY,
     customer_id INT NOT NULL,
@@ -23,7 +23,7 @@ CREATE TABLE vehicle (
         REFERENCES customer(customer_id) ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
--- 3. EMPLOYEE PROFILE
+-- employee 
 CREATE TABLE employee (
     employee_id INT AUTO_INCREMENT PRIMARY KEY,
     full_name   VARCHAR(80) NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE employee (
     status      ENUM('Active', 'On Leave', 'Inactive') DEFAULT 'Active'
 );
 
--- 4. PARTS INVENTORY
+-- parts inventory
 CREATE TABLE part_inventory (
     part_id     INT AUTO_INCREMENT PRIMARY KEY,
     part_code   VARCHAR(20) NOT NULL UNIQUE,
@@ -42,14 +42,14 @@ CREATE TABLE part_inventory (
     stock_qty   INT NOT NULL DEFAULT 0 CHECK (stock_qty >= 0)
 );
 
--- 5. SERVICE TYPES
+-- services
 CREATE TABLE service_type (
     service_id   INT AUTO_INCREMENT PRIMARY KEY,
     service_name VARCHAR(120) NOT NULL UNIQUE,
     category     ENUM('Detailing', 'Mechanical', 'Body & Paint', 'Electrical') NOT NULL
 );
 
--- 6. JOB ORDER
+-- job order
 CREATE TABLE job_order (
     jo_id                INT AUTO_INCREMENT PRIMARY KEY,
     plate_no             VARCHAR(30) NOT NULL,
@@ -66,7 +66,7 @@ CREATE TABLE job_order (
         REFERENCES employee(employee_id) ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
--- 7. JOB ORDER LINE ITEMS
+-- job order line
 CREATE TABLE jo_line_item (
     line_item_id         INT AUTO_INCREMENT PRIMARY KEY,
     jo_id                INT NOT NULL,
@@ -85,7 +85,7 @@ CREATE TABLE jo_line_item (
         REFERENCES employee(employee_id) ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
--- TRIGGERS
+-- triggers
 DELIMITER $$
 
 CREATE TRIGGER trg_before_li_insert
@@ -118,7 +118,7 @@ END$$
 
 DELIMITER ;
 
--- SEED DATA
+-- seed data
 INSERT INTO employee (full_name, role, specialty, contact_no, status) VALUES
 ('Wencie Sunga', 'Service Advisor', 'Client Quotations & Diagnostics', '0927-485-8646', 'Active'),
 ('Carlo Mendoza', 'Auto Detailer', 'Ceramic Coating & Paint Correction', '0917-821-3304', 'Active'),
