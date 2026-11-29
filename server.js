@@ -9,9 +9,11 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// ============================================================
 // DATABASE CONFIGURATION
 // Uses hosted MySQL when DATABASE_URL is available.
 // Otherwise, connects to your local MySQL database.
+// ============================================================
 
 function createDatabasePool() {
   const poolOptions = {
@@ -22,6 +24,7 @@ function createDatabasePool() {
 
   if (process.env.DATABASE_URL) {
     const databaseUrl = new URL(process.env.DATABASE_URL);
+
     const databaseName = decodeURIComponent(
       databaseUrl.pathname.replace(/^\/+/, '')
     );
@@ -51,9 +54,46 @@ function createDatabasePool() {
   });
 }
 
+
+// ============================================================
+// DATABASE CONNECTION DIAGNOSTICS
+// Never logs database usernames or passwords.
+// ============================================================
+
+const hasHostedDatabaseUrl = Boolean(process.env.DATABASE_URL);
+
+if (hasHostedDatabaseUrl) {
+  try {
+    const diagnosticUrl = new URL(process.env.DATABASE_URL);
+
+    console.log('[database] Hosted DATABASE_URL detected.');
+    console.log(`[database] Host: ${diagnosticUrl.hostname}`);
+    console.log(`[database] Port: ${diagnosticUrl.port || 3306}`);
+    console.log(
+      `[database] Database: ${decodeURIComponent(
+        diagnosticUrl.pathname.replace(/^\/+/, '')
+      )}`
+    );
+
+  } catch (err) {
+    console.error(
+      '[database] DATABASE_URL is set but is not a valid URL.'
+    );
+    throw err;
+  }
+
+} else {
+  console.error(
+    '[database] DATABASE_URL is missing. Falling back to local MySQL settings.'
+  );
+}
+
 const pool = createDatabasePool();
 
+
+// ============================================================
 // DISPLAY ID FORMATTERS
+// ============================================================
 
 const fmtJo = (id) => `JO-2026-${String(id).padStart(4, '0')}`;
 const fmtCust = (id) => `CUST-${String(id).padStart(4, '0')}`;
@@ -116,6 +156,7 @@ app.get('/api/init', async (req, res) => {
 
   } catch (err) {
     console.error('GET /api/init failed:', err);
+
     res.status(500).json({
       error: 'Unable to load application data.'
     });
@@ -168,6 +209,7 @@ app.get('/api/job-orders/:joId', async (req, res) => {
 
   } catch (err) {
     console.error('GET /api/job-orders/:joId failed:', err);
+
     res.status(500).json({
       error: 'Unable to load this job order.'
     });
@@ -202,6 +244,7 @@ app.get('/api/vehicles/:plateNo', async (req, res) => {
 
   } catch (err) {
     console.error('GET /api/vehicles/:plateNo failed:', err);
+
     res.status(500).json({
       error: 'Unable to look up this vehicle.'
     });
@@ -311,6 +354,7 @@ app.post('/api/employees', async (req, res) => {
 
   } catch (err) {
     console.error('POST /api/employees failed:', err);
+
     res.status(500).json({
       error: 'Unable to add employee.'
     });
@@ -351,6 +395,7 @@ app.put('/api/employees/:id', async (req, res) => {
 
   } catch (err) {
     console.error('PUT /api/employees/:id failed:', err);
+
     res.status(500).json({
       error: 'Unable to update employee.'
     });
@@ -373,6 +418,7 @@ app.delete('/api/employees/:id', async (req, res) => {
 
   } catch (err) {
     console.error('DELETE /api/employees/:id failed:', err);
+
     res.status(500).json({
       error: 'Cannot delete employee assigned to existing Job Orders (set status to Inactive instead).'
     });
@@ -413,6 +459,7 @@ app.post('/api/parts', async (req, res) => {
 
   } catch (err) {
     console.error('POST /api/parts failed:', err);
+
     res.status(500).json({
       error: 'Unable to add part to inventory.'
     });
@@ -448,6 +495,7 @@ app.put('/api/parts/:id', async (req, res) => {
 
   } catch (err) {
     console.error('PUT /api/parts/:id failed:', err);
+
     res.status(500).json({
       error: 'Unable to update part.'
     });
@@ -470,6 +518,7 @@ app.delete('/api/parts/:id', async (req, res) => {
 
   } catch (err) {
     console.error('DELETE /api/parts/:id failed:', err);
+
     res.status(500).json({
       error: 'Cannot delete part used in an existing Job Order.'
     });
@@ -502,6 +551,7 @@ app.post('/api/services', async (req, res) => {
 
   } catch (err) {
     console.error('POST /api/services failed:', err);
+
     res.status(500).json({
       error: 'Unable to add service.'
     });
@@ -752,7 +802,7 @@ app.delete('/api/job-orders/:joId', async (req, res) => {
 
 
 // ============================================================
-// 9. HEALTH CHECK
+// 9. APPLICATION HEALTH CHECK
 // ============================================================
 
 app.get('/health', (req, res) => {
@@ -763,7 +813,34 @@ app.get('/health', (req, res) => {
 
 
 // ============================================================
-// 10. START SERVER
+// 10. DATABASE HEALTH CHECK
+// Tests the database connection without exposing credentials.
+// ============================================================
+
+app.get('/health/db', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+
+    res.status(200).json({
+      status: 'ok',
+      database: 'connected',
+      source: hasHostedDatabaseUrl ? 'hosted' : 'local'
+    });
+
+  } catch (err) {
+    console.error('[database] Health check failed:', err);
+
+    res.status(503).json({
+      status: 'error',
+      database: 'unavailable',
+      code: err.code || 'DB_CONNECTION_ERROR'
+    });
+  }
+});
+
+
+// ============================================================
+// 11. START SERVER
 // ============================================================
 
 const PORT = Number(process.env.PORT) || 3000;
