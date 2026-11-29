@@ -68,6 +68,19 @@ const num = (val) => {
   return 0;
 };
 
+// Safely normalize MongoDB Date, Extended JSON { $date: ... }, or ISO string to YYYY-MM-DD
+const fmtDate = (val) => {
+  if (!val) return '';
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  if (typeof val === 'string') return val.slice(0, 10);
+  if (typeof val === 'object' && val.$date) {
+    const raw = typeof val.$date === 'object' ? val.$date.$numberLong : val.$date;
+    const d = new Date(Number(raw) || raw);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+  }
+  return '';
+};
+
 // Generate sequential JO numbers like JO-2026-0003
 async function getNextJoSequence(database) {
   const lastJo = await database
@@ -139,6 +152,7 @@ app.get('/api/init', async (req, res) => {
         ...jo,
         jo_id: jo._id.toString(),
         jo_display: joDisplay,
+        jo_date: fmtDate(jo.jo_date),
         plate_no: jo.vehicle?.plate_no || jo.plate_no || '',
         make: jo.vehicle?.make || '',
         model: jo.vehicle?.model || '',
@@ -217,6 +231,7 @@ app.get('/api/job-orders/:joId', async (req, res) => {
       ...jo,
       jo_id: jo._id.toString(),
       jo_display: jo.jo_number || fmtJo(jo.jo_seq || 1),
+      jo_date: fmtDate(jo.jo_date),
       plate_no: jo.vehicle?.plate_no || '',
       make: jo.vehicle?.make || matchedVehicle.make || '',
       model: jo.vehicle?.model || matchedVehicle.model || '',
@@ -831,6 +846,10 @@ app.get('/health/db', async (req, res) => {
   }
 });
 
+// ============================================================
+// 11. START SERVER (LOCAL & VERCEL)
+// ============================================================
+
 const PORT = Number(process.env.PORT) || 3000;
 
 if (process.env.VERCEL !== '1') {
@@ -847,5 +866,3 @@ if (process.env.VERCEL !== '1') {
 }
 
 module.exports = app;
-
-  
