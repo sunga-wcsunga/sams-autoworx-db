@@ -3,6 +3,7 @@ const express = require('express');
 const { MongoClient, ObjectId, Decimal128 } = require('mongodb');
 const cors = require('cors');
 const path = require('path');
+const crypto = require('crypto');
 
 const app = express();
 
@@ -21,7 +22,6 @@ const MONGODB_URI =
 
 const DB_NAME = process.env.DB_NAME || 'sams-autoworks';
 
-// Diagnostics (never logs credentials)
 try {
   const diagnosticUrl = new URL(MONGODB_URI);
   console.log('[database] MongoDB URI detected.');
@@ -45,6 +45,132 @@ async function connectDB() {
 }
 
 // ============================================================
+// ADMIN AUTHENTICATION (STATELESS HMAC HTTP-ONLY COOKIE)
+// ============================================================
+
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+const AUTH_SECRET = process.env.AUTH_SECRET || 'sams-autoworks-default-secret-2026';
+const COOKIE_NAME = 'sams_admin_token';
+const SESSION_MAX_AGE_SEC = 60 * 60 * 12; // 12 hours
+
+function createSessionToken(username) {
+  const payload = Buffer.from(
+    JSON.stringify({
+      user: username,
+      exp: Date.now() + SESSION_MAX_AGE_SEC * 1000
+    })
+  ).toString('base64url');
+
+  const sig = crypto
+    .createHmac('sha256', AUTH_SECRET)
+    .update(payload)
+    .digest('base64url');
+
+  return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  const expectedSig = crypto
+    .createHmac('sha256', AUTH_SECRET)
+    .update(payload)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(req) {
+  const header = req.headers?.cookie || '';
+  const list = {};
+  header.split(';').forEach((part) => {
+    const idx = part.indexOf('=');
+    if (idx > -1) {
+      const key = part.slice(0, idx).trim();
+      const val = part.slice(idx + 1).trim();
+      list[key] = decodeURIComponent(val);
+    }
+  });
+  return list;
+}
+
+function setAuthCookie(res, token) {
+  const isProd = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
+  const parts = [
+    `${COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${SESSION_MAX_AGE_SEC}`
+  ];
+  if (isProd) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearAuthCookie(res) {
+  const isProd = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
+  const parts = [
+    `${COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0'
+  ];
+  if (isProd) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+// Public Auth Routes
+app.get('/api/auth/me', (req, res) => {
+  const cookies = parseCookies(req);
+  const session = verifySessionToken(cookies[COOKIE_NAME]);
+  if (!session) {
+    return res.status(401).json({ authenticated: false });
+  }
+  res.json({ authenticated: true, username: session.user });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = req.body || {};
+  if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
+    const token = createSessionToken(username);
+    setAuthCookie(res, token);
+    return res.json({ message: 'Login successful', username });
+  }
+  return res.status(401).json({ error: 'Invalid admin username or password.' });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  clearAuthCookie(res);
+  res.json({ message: 'Logged out.' });
+});
+
+// Protect all other /api/* endpoints
+app.use('/api', (req, res, next) => {
+  if (req.path.startsWith('/auth/')) return next();
+  const cookies = parseCookies(req);
+  const session = verifySessionToken(cookies[COOKIE_NAME]);
+  if (!session) {
+    return res.status(401).json({ error: 'Unauthorized. Please log in as admin.' });
+  }
+  req.adminUser = session.user;
+  next();
+});
+
+// ============================================================
 // HELPERS & DISPLAY ID FORMATTERS
 // ============================================================
 
@@ -57,7 +183,6 @@ const toObjectId = (id) => {
   return null;
 };
 
-// Safely convert MongoDB Decimal128, Number, or String into a JS float
 const num = (val) => {
   if (val == null) return 0;
   if (typeof val === 'number') return val;
@@ -68,7 +193,6 @@ const num = (val) => {
   return 0;
 };
 
-// Safely normalize MongoDB Date, Extended JSON { $date: ... }, or ISO string to YYYY-MM-DD
 const fmtDate = (val) => {
   if (!val) return '';
   if (val instanceof Date) return val.toISOString().slice(0, 10);
@@ -81,7 +205,6 @@ const fmtDate = (val) => {
   return '';
 };
 
-// Generate sequential JO numbers like JO-2026-0003
 async function getNextJoSequence(database) {
   const lastJo = await database
     .collection('job_orders')
@@ -195,7 +318,6 @@ app.get('/api/job-orders/:joId', async (req, res) => {
       return res.status(404).json({ error: 'Job Order not found' });
     }
 
-    // Fetch customer details for contact_no & address
     const custOid = toObjectId(jo.customer_id);
     const customer = custOid
       ? await database.collection('customers').findOne({ _id: custOid })
@@ -204,7 +326,6 @@ app.get('/api/job-orders/:joId', async (req, res) => {
     const matchedVehicle =
       customer?.vehicles?.find((v) => v.plate_no === jo.vehicle?.plate_no) || {};
 
-    // Fetch employee roles for line items
     const employees = await database.collection('employees').find({}).toArray();
     const empRoleMap = new Map(
       employees.map((e) => [e._id.toString(), e.role])
@@ -314,7 +435,6 @@ app.post('/api/customers', async (req, res) => {
       color: color || null
     };
 
-    // If customer with same email already exists, add the vehicle to their profile
     if (email) {
       const existingCustomer = await database
         .collection('customers')
@@ -416,7 +536,6 @@ app.delete('/api/employees/:id', async (req, res) => {
     const oid = toObjectId(req.params.id);
     if (!oid) return res.status(400).json({ error: 'Invalid employee ID.' });
 
-    // Prevent deleting an employee referenced in job_orders (replicates SQL RESTRICT)
     const inUse = await database.collection('job_orders').findOne({
       $or: [
         { 'prepared_by.employee_id': oid },
@@ -497,7 +616,6 @@ app.delete('/api/parts/:id', async (req, res) => {
     const oid = toObjectId(req.params.id);
     if (!oid) return res.status(400).json({ error: 'Invalid part ID.' });
 
-    // Prevent deleting a part referenced in job_orders (replicates SQL RESTRICT)
     const inUse = await database.collection('job_orders').findOne({
       'line_items.part_id': oid
     });
@@ -548,7 +666,6 @@ app.post('/api/services', async (req, res) => {
 // 8. JOB ORDER MANAGEMENT
 // ============================================================
 
-// CREATE JOB ORDER (with embedded line_items + stock deduction if Approved)
 app.post('/api/job-orders', async (req, res) => {
   const session = client.startSession();
 
@@ -566,7 +683,6 @@ app.post('/api/job-orders', async (req, res) => {
     let createdJoDisplay = '';
 
     await session.withTransaction(async () => {
-      // 1. Find Customer & Vehicle
       const customer = await database
         .collection('customers')
         .findOne({ 'vehicles.plate_no': cleanPlate }, { session });
@@ -576,7 +692,6 @@ app.post('/api/job-orders', async (req, res) => {
       }
       const vehicle = customer.vehicles.find((v) => v.plate_no === cleanPlate);
 
-      // 2. Find Service Advisor
       const advisorOid = toObjectId(prepared_by_emp_id);
       const advisor = advisorOid
         ? await database
@@ -584,7 +699,6 @@ app.post('/api/job-orders', async (req, res) => {
             .findOne({ _id: advisorOid }, { session })
         : await database.collection('employees').findOne({}, { session });
 
-      // 3. Validate stock & build embedded line_items
       let grandTotalNum = 0;
       const embeddedItems = [];
 
@@ -640,7 +754,6 @@ app.post('/api/job-orders', async (req, res) => {
         });
       }
 
-      // 4. Deduct stock immediately if conforme is already signed (Approved)
       if (conforme_signed) {
         for (const li of embeddedItems) {
           if (li.item_type === 'Part' && li.part_id) {
@@ -653,7 +766,6 @@ app.post('/api/job-orders', async (req, res) => {
         }
       }
 
-      // 5. Insert Job Order
       const nextSeq = await getNextJoSequence(database);
       createdJoDisplay = fmtJo(nextSeq);
       const now = new Date();
@@ -697,7 +809,6 @@ app.post('/api/job-orders', async (req, res) => {
   }
 });
 
-// UPDATE JOB ORDER STATUS (replicates trg_deduct_part_stock_on_approval)
 app.patch('/api/job-orders/:joId/status', async (req, res) => {
   const session = client.startSession();
 
@@ -717,7 +828,6 @@ app.patch('/api/job-orders/:joId/status', async (req, res) => {
         throw new Error('Job Order not found.');
       }
 
-      // Deduct parts stock when transitioning from Quoted -> Approved
       if (currentJo.status === 'Quoted' && status === 'Approved') {
         const partItems = (currentJo.line_items || []).filter(
           (li) => li.item_type === 'Part' && li.part_id
@@ -776,7 +886,6 @@ app.patch('/api/job-orders/:joId/status', async (req, res) => {
   }
 });
 
-// DELETE JOB ORDER (restores part stock if Approved or In Progress)
 app.delete('/api/job-orders/:joId', async (req, res) => {
   const session = client.startSession();
 

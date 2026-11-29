@@ -2,12 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>SAM'S Autoworx & Auto Detailing - MongoDB Atlas Portal</title>
+  <title>Sam's Autoworks & Auto Detailing Services - Admin Portal</title>
   <style>
     body { font-family: Tahoma, sans-serif; background: #f4f4f6; margin: 0; padding: 20px; }
-    .container { max-width: 1140px; margin: auto; background: #fff; padding: 24px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
-    .header { background: #111; color: #eab308; padding: 16px 20px; border-radius: 6px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; }
+    .container { max-width: 1140px; margin: auto; background: #fff; padding: 24px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); display: none; }
+    .header { background: #111; color: #eab308; padding: 16px 20px; border-radius: 6px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .header h2 { margin: 0; } .header p { margin: 4px 0 0; color: #ccc; font-size: 13px; }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+
+    /* Admin Login Screen */
+    .login-wrapper { max-width: 400px; margin: 70px auto; background: #fff; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.12); overflow: hidden; display: none; }
+    .login-banner { background: #111; color: #eab308; padding: 20px 24px; text-align: center; }
+    .login-banner h2 { margin: 0; font-size: 18px; }
+    .login-banner p { margin: 6px 0 0; color: #cbd5e1; font-size: 12px; }
+    .login-body { padding: 24px; }
+    .login-body .field { margin-bottom: 14px; }
+    .login-error { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; padding: 8px 10px; border-radius: 4px; font-size: 12px; margin-bottom: 12px; display: none; }
+
     .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
     .kpi-card { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #111; padding: 12px 14px; border-radius: 6px; }
     .kpi-card.gold { border-left-color: #eab308; }
@@ -60,13 +71,38 @@
   </style>
 </head>
 <body>
-<div class="container">
+
+<!-- ADMIN LOGIN GATE -->
+<div class="login-wrapper" id="loginScreen">
+  <div class="login-banner">
+    <h2>SAM'S AUTOWORKS & AUTO DETAILING SERVICES</h2>
+    <p>Admin Portal Login — Authorized Staff Only</p>
+  </div>
+  <form class="login-body" onsubmit="handleLogin(event)">
+    <div class="login-error" id="loginError"></div>
+    <div class="field">
+      <label>ADMIN USERNAME</label>
+      <input id="loginUser" autocomplete="username" required placeholder="Enter admin username">
+    </div>
+    <div class="field">
+      <label>PASSWORD</label>
+      <input type="password" id="loginPass" autocomplete="current-password" required placeholder="Enter password">
+    </div>
+    <button type="submit" id="loginBtn" style="width:100%; margin-top:4px;">Sign In to Workshop Portal</button>
+  </form>
+</div>
+
+<!-- PROTECTED WORKSHOP PORTAL -->
+<div class="container" id="appContainer">
   <div class="header">
     <div>
-      <h2>SAM'S AUTOWORX & AUTO DETAILING</h2>
+      <h2>SAM'S AUTOWORKS & AUTO DETAILING SERVICES</h2>
       <p>Khu Building, Yakapin Ext., Cagayan de Oro City 9000 | Live MongoDB Atlas System</p>
     </div>
-    <button onclick="toggleRegBox()">+ Register Customer & Vehicle</button>
+    <div class="header-actions">
+      <button onclick="toggleRegBox()">+ Register Customer & Vehicle</button>
+      <button class="btn-dark" onclick="handleLogout()">Logout</button>
+    </div>
   </div>
 
   <div class="kpi-grid">
@@ -234,11 +270,12 @@
         <div><label>FULL NAME *</label><input id="newEmpName" placeholder="e.g. Miguel Santos"></div>
         <div><label>ROLE *</label>
           <select id="newEmpRole">
-            <option value="Auto Detailer">Auto Detailer</option>
-            <option value="Senior Mechanic">Senior Mechanic</option>
-            <option value="Body & Paint Specialist">Body & Paint Specialist</option>
-            <option value="Auto Electrician">Auto Electrician</option>
+            <option value="Office Secretary">Office Secretary</option>
             <option value="Service Advisor">Service Advisor</option>
+            <option value="Senior Mechanic">Senior Mechanic</option>
+            <option value="Auto Detailer">Auto Detailer</option>
+            <option value="Painter">Painter</option>
+            <option value="Auto Electrician">Auto Electrician</option>
           </select>
         </div>
         <div><label>SPECIALTY <span class="opt">(Optional)</span></label><input id="newEmpSpec" placeholder="e.g. Underchassis & Alignment"></div>
@@ -260,7 +297,7 @@
   <div class="modal-sheet">
     <div class="receipt-head">
       <div>
-        <h2 style="margin:0;">SAM'S AUTOWORX & AUTO DETAILING</h2>
+        <h2 style="margin:0;">SAM'S AUTOWORKS & AUTO DETAILING SERVICES</h2>
         <div style="font-size:12px; color:#475569;">Khu Building, Yakapin Ext., Cagayan de Oro City 9000</div>
       </div>
       <div style="text-align:right;">
@@ -318,6 +355,81 @@
   let allJobOrders = [];
   let currentItems = [];
 
+  // ============================================================
+  // ADMIN AUTH FLOW
+  // ============================================================
+
+  function showLoginScreen() {
+    document.getElementById('appContainer').style.display = 'none';
+    document.getElementById('loginScreen').style.display = 'block';
+  }
+
+  function showAppScreen() {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('appContainer').style.display = 'block';
+  }
+
+  async function checkAuthAndBoot() {
+    try {
+      const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+      if (!res.ok) {
+        showLoginScreen();
+        return;
+      }
+      showAppScreen();
+      await init();
+    } catch {
+      showLoginScreen();
+    }
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const errBox = document.getElementById('loginError');
+    const btn = document.getElementById('loginBtn');
+    errBox.style.display = 'none';
+    btn.disabled = true;
+    btn.textContent = 'Signing in...';
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          username: document.getElementById('loginUser').value.trim(),
+          password: document.getElementById('loginPass').value
+        })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        errBox.textContent = data.error || 'Invalid credentials.';
+        errBox.style.display = 'block';
+        return;
+      }
+
+      document.getElementById('loginPass').value = '';
+      showAppScreen();
+      await init();
+    } catch {
+      errBox.textContent = 'Unable to connect to server.';
+      errBox.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sign In to Workshop Portal';
+    }
+  }
+
+  async function handleLogout() {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    showLoginScreen();
+  }
+
+  // ============================================================
+  // PORTAL NAVIGATION & INITIALIZATION
+  // ============================================================
+
   function switchTab(tab) {
     document.getElementById('viewJo').style.display = tab === 'jo' ? 'block' : 'none';
     document.getElementById('viewParts').style.display = tab === 'parts' ? 'block' : 'none';
@@ -333,7 +445,8 @@
   }
 
   async function init() {
-    const res = await fetch('/api/init');
+    const res = await fetch('/api/init', { credentials: 'same-origin' });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
     if (!res.ok) return alert('Database Error: ' + data.error);
 
@@ -364,7 +477,7 @@
       `<option value="${e.employee_id}" data-name="${e.full_name}">${e.full_name} — ${e.role}</option>`
     ).join('');
 
-    const roles = ['Service Advisor', 'Senior Mechanic', 'Auto Detailer', 'Body & Paint Specialist', 'Auto Electrician'];
+    const roles = ['Office Secretary', 'Service Advisor', 'Senior Mechanic', 'Auto Detailer', 'Painter', 'Auto Electrician'];
     const empStatuses = ['Active', 'On Leave', 'Inactive'];
     document.getElementById('empCrudBody').innerHTML = employeesList.map(e => `
       <tr>
@@ -453,7 +566,8 @@
   }
 
   async function openJoModal(joId) {
-    const res = await fetch(`/api/job-orders/${joId}`);
+    const res = await fetch(`/api/job-orders/${joId}`, { credentials: 'same-origin' });
+    if (res.status === 401) return showLoginScreen();
     const jo = await res.json();
     if (!res.ok) return alert('Error: ' + jo.error);
 
@@ -505,8 +619,10 @@
     const res = await fetch('/api/services', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify({ service_name: name.trim(), category: 'Mechanical' })
     });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
     if (!res.ok) return alert('Error: ' + data.error);
     await init();
@@ -531,8 +647,10 @@
     const res = await fetch('/api/customers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify(payload)
     });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
     if (!res.ok) return alert('Database Error: ' + data.error);
     alert(data.message);
@@ -543,7 +661,8 @@
 
   async function lookupPlate() {
     const plate = document.getElementById('plateInput').value.trim();
-    const res = await fetch(`/api/vehicles/${encodeURIComponent(plate)}`);
+    const res = await fetch(`/api/vehicles/${encodeURIComponent(plate)}`, { credentials: 'same-origin' });
+    if (res.status === 401) return showLoginScreen();
     if (!res.ok) return alert('Plate number not found!');
     const v = await res.json();
     selectedPlateNo = v.plate_no;
@@ -624,6 +743,7 @@
     const res = await fetch('/api/job-orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify({
         plate_no: selectedPlateNo,
         prepared_by_emp_id: document.getElementById('advisorSelect').value,
@@ -632,6 +752,7 @@
         items: currentItems
       })
     });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
     if (!res.ok) return alert('Database Error: ' + data.error);
     alert(data.message);
@@ -644,8 +765,10 @@
     const res = await fetch(`/api/job-orders/${joId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify({ status: newStatus })
     });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
     if (!res.ok) {
       alert('Database Error: ' + data.error);
@@ -657,7 +780,8 @@
 
   async function deleteJO(joId) {
     if (!confirm('Delete this Job Order and its line items from MongoDB?')) return;
-    const res = await fetch(`/api/job-orders/${joId}`, { method: 'DELETE' });
+    const res = await fetch(`/api/job-orders/${joId}`, { method: 'DELETE', credentials: 'same-origin' });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
     if (!res.ok) return alert('Error: ' + data.error);
     init();
@@ -675,119 +799,111 @@
       contact_no: document.getElementById('newEmpContact').value.trim(),
       status: 'Active'
     };
-    if (!payload.full_name) return alert('Please enter employee full name.');
-
+    if (!payload.full_name) return alert('Enter employee full name.');
     const res = await fetch('/api/employees', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify(payload)
     });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
-    if (!res.ok) return alert('Database Error: ' + data.error);
-
-    alert(data.message);
+    if (!res.ok) return alert('Error: ' + data.error);
     document.getElementById('newEmpName').value = '';
     document.getElementById('newEmpSpec').value = '';
     document.getElementById('newEmpContact').value = '';
     init();
   }
 
-  async function updateEmployee(empId) {
+  async function updateEmployee(id) {
     const payload = {
-      full_name: document.getElementById(`ename_${empId}`).value.trim(),
-      role: document.getElementById(`erole_${empId}`).value,
-      specialty: document.getElementById(`espec_${empId}`).value.trim(),
-      contact_no: document.getElementById(`econtact_${empId}`).value.trim(),
-      status: document.getElementById(`estatus_${empId}`).value
+      full_name: document.getElementById(`ename_${id}`).value.trim(),
+      role: document.getElementById(`erole_${id}`).value,
+      specialty: document.getElementById(`espec_${id}`).value.trim(),
+      contact_no: document.getElementById(`econtact_${id}`).value.trim(),
+      status: document.getElementById(`estatus_${id}`).value
     };
-    if (!payload.full_name) return alert('Employee name cannot be empty.');
-
-    const res = await fetch(`/api/employees/${empId}`, {
+    const res = await fetch(`/api/employees/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify(payload)
     });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
-    if (!res.ok) return alert('Database Error: ' + data.error);
-
+    if (!res.ok) return alert('Error: ' + data.error);
     alert(data.message);
     init();
   }
 
-  async function deleteEmployee(empId) {
-    if (!confirm('Remove this employee profile?')) return;
-    const res = await fetch(`/api/employees/${empId}`, { method: 'DELETE' });
+  async function deleteEmployee(id) {
+    if (!confirm('Delete this employee profile?')) return;
+    const res = await fetch(`/api/employees/${id}`, { method: 'DELETE', credentials: 'same-origin' });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
     if (!res.ok) return alert('Error: ' + data.error);
-
-    alert(data.message);
     init();
   }
 
   // ============================================================
-  // PARTS INVENTORY CRUD FUNCTIONS
+  // PARTS CRUD FUNCTIONS
   // ============================================================
 
   async function createPart() {
     const payload = {
       part_code: document.getElementById('newPartCode').value.trim(),
       part_name: document.getElementById('newPartName').value.trim(),
-      unit_price: document.getElementById('newPartPrice').value,
-      stock_qty: document.getElementById('newPartStock').value
+      unit_price: parseFloat(document.getElementById('newPartPrice').value),
+      stock_qty: parseInt(document.getElementById('newPartStock').value, 10)
     };
-    if (!payload.part_code || !payload.part_name || payload.unit_price === '' || payload.stock_qty === '') {
-      return alert('Please complete Part Code, Part Name, Unit Price, and Initial Stock.');
+    if (!payload.part_code || !payload.part_name || isNaN(payload.unit_price)) {
+      return alert('Complete Part Code, Part Name, and Unit Price.');
     }
-
     const res = await fetch('/api/parts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify(payload)
     });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
-    if (!res.ok) return alert('Database Error: ' + data.error);
-
-    alert(data.message);
+    if (!res.ok) return alert('Error: ' + data.error);
     document.getElementById('newPartCode').value = '';
     document.getElementById('newPartName').value = '';
     document.getElementById('newPartPrice').value = '';
-    document.getElementById('newPartStock').value = '20';
     init();
   }
 
-  async function updatePart(partId) {
+  async function updatePart(id) {
     const payload = {
-      part_name: document.getElementById(`pname_${partId}`).value.trim(),
-      unit_price: document.getElementById(`pprice_${partId}`).value,
-      stock_qty: document.getElementById(`pstock_${partId}`).value
+      part_name: document.getElementById(`pname_${id}`).value.trim(),
+      unit_price: parseFloat(document.getElementById(`pprice_${id}`).value),
+      stock_qty: parseInt(document.getElementById(`pstock_${id}`).value, 10)
     };
-    if (!payload.part_name || payload.unit_price === '' || payload.stock_qty === '') {
-      return alert('Part Name, Unit Price, and Stock Qty cannot be empty.');
-    }
-
-    const res = await fetch(`/api/parts/${partId}`, {
+    const res = await fetch(`/api/parts/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify(payload)
     });
-    const data = await res.json();
-    if (!res.ok) return alert('Database Error: ' + data.error);
-
-    alert(data.message);
-    init();
-  }
-
-  async function deletePart(partId) {
-    if (!confirm('Delete this part from inventory?')) return;
-    const res = await fetch(`/api/parts/${partId}`, { method: 'DELETE' });
+    if (res.status === 401) return showLoginScreen();
     const data = await res.json();
     if (!res.ok) return alert('Error: ' + data.error);
-
     alert(data.message);
     init();
   }
 
-  init();
+  async function deletePart(id) {
+    if (!confirm('Delete this spare part from inventory?')) return;
+    const res = await fetch(`/api/parts/${id}`, { method: 'DELETE', credentials: 'same-origin' });
+    if (res.status === 401) return showLoginScreen();
+    const data = await res.json();
+    if (!res.ok) return alert('Error: ' + data.error);
+    init();
+  }
+
+  // Boot by checking admin session first
+  checkAuthAndBoot();
 </script>
 </body>
 </html>
