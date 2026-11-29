@@ -1,5 +1,6 @@
+require('dotenv').config();
 const express = require('express');
-const mysql = require('mysql2/promise');
+const { MongoClient, ObjectId, Decimal128 } = require('mongodb');
 const cors = require('cors');
 const path = require('path');
 
@@ -10,95 +11,82 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ============================================================
-// DATABASE CONFIGURATION
-// Uses hosted MySQL when DATABASE_URL is available.
-// Otherwise, connects to your local MySQL database.
+// MONGODB ATLAS CONFIGURATION
 // ============================================================
 
-function createDatabasePool() {
-  const poolOptions = {
-    waitForConnections: true,
-    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT) || 10,
-    queueLimit: 0
-  };
+const MONGODB_URI =
+  process.env.MONGODB_URI ||
+  process.env.DATABASE_URL ||
+  'mongodb://127.0.0.1:27017/sams-autoworks';
 
-  if (process.env.DATABASE_URL) {
-    const databaseUrl = new URL(process.env.DATABASE_URL);
+const DB_NAME = process.env.DB_NAME || 'sams-autoworks';
 
-    const databaseName = decodeURIComponent(
-      databaseUrl.pathname.replace(/^\/+/, '')
-    );
-
-    if (!databaseName) {
-      throw new Error('DATABASE_URL must include a database name.');
-    }
-
-    return mysql.createPool({
-      ...poolOptions,
-      host: databaseUrl.hostname,
-      port: Number(databaseUrl.port) || 3306,
-      user: decodeURIComponent(databaseUrl.username),
-      password: decodeURIComponent(databaseUrl.password),
-      database: databaseName,
-      ssl: process.env.DB_SSL === 'true' ? {} : undefined
-    });
-  }
-
-  return mysql.createPool({
-    ...poolOptions,
-    host: process.env.DB_HOST || 'localhost',
-    port: Number(process.env.DB_PORT) || 3306,
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-    database: process.env.DB_NAME || 'sams_autoworx_db'
-  });
+// Diagnostics (never logs credentials)
+try {
+  const diagnosticUrl = new URL(MONGODB_URI);
+  console.log('[database] MongoDB URI detected.');
+  console.log(`[database] Host: ${diagnosticUrl.hostname}`);
+  console.log(`[database] Database: ${DB_NAME}`);
+} catch (err) {
+  console.error('[database] MONGODB_URI is not a valid URL.');
+  throw err;
 }
 
+const client = new MongoClient(MONGODB_URI);
+let db;
 
-// ============================================================
-// DATABASE CONNECTION DIAGNOSTICS
-// Never logs database usernames or passwords.
-// ============================================================
-
-const hasHostedDatabaseUrl = Boolean(process.env.DATABASE_URL);
-
-if (hasHostedDatabaseUrl) {
-  try {
-    const diagnosticUrl = new URL(process.env.DATABASE_URL);
-
-    console.log('[database] Hosted DATABASE_URL detected.');
-    console.log(`[database] Host: ${diagnosticUrl.hostname}`);
-    console.log(`[database] Port: ${diagnosticUrl.port || 3306}`);
-    console.log(
-      `[database] Database: ${decodeURIComponent(
-        diagnosticUrl.pathname.replace(/^\/+/, '')
-      )}`
-    );
-
-  } catch (err) {
-    console.error(
-      '[database] DATABASE_URL is set but is not a valid URL.'
-    );
-    throw err;
+async function connectDB() {
+  if (!db) {
+    await client.connect();
+    db = client.db(DB_NAME);
+    console.log(`[database] Connected to MongoDB Atlas (${DB_NAME})`);
   }
-
-} else {
-  console.error(
-    '[database] DATABASE_URL is missing. Falling back to local MySQL settings.'
-  );
+  return db;
 }
 
-const pool = createDatabasePool();
-
-
 // ============================================================
-// DISPLAY ID FORMATTERS
+// HELPERS & DISPLAY ID FORMATTERS
 // ============================================================
 
-const fmtJo = (id) => `JO-2026-${String(id).padStart(4, '0')}`;
-const fmtCust = (id) => `CUST-${String(id).padStart(4, '0')}`;
-const fmtEmp = (id) => `EMP-${String(id).padStart(3, '0')}`;
+const toObjectId = (id) => {
+  if (!id) return null;
+  if (id instanceof ObjectId) return id;
+  if (ObjectId.isValid(id) && String(id).length === 24) {
+    return new ObjectId(String(id));
+  }
+  return null;
+};
 
+// Safely convert MongoDB Decimal128, Number, or String into a JS float
+const num = (val) => {
+  if (val == null) return 0;
+  if (typeof val === 'number') return val;
+  if (val._bsontype === 'Decimal128' || typeof val.toString === 'function') {
+    const parsed = parseFloat(val.toString());
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+};
+
+// Generate sequential JO numbers like JO-2026-0003
+async function getNextJoSequence(database) {
+  const lastJo = await database
+    .collection('job_orders')
+    .find({}, { projection: { jo_seq: 1, jo_number: 1 } })
+    .sort({ _id: -1 })
+    .limit(1)
+    .toArray();
+
+  if (lastJo.length === 0) return 1;
+  if (typeof lastJo[0].jo_seq === 'number') return lastJo[0].jo_seq + 1;
+
+  const match = String(lastJo[0].jo_number || '').match(/(\d+)$/);
+  return match ? parseInt(match[1], 10) + 1 : 1;
+}
+
+const fmtJo = (seq) => `JO-2026-${String(seq).padStart(4, '0')}`;
+const fmtCust = (id) => `CUST-${String(id).slice(-4).toUpperCase()}`;
+const fmtEmp = (id) => `EMP-${String(id).slice(-3).toUpperCase()}`;
 
 // ============================================================
 // 1. INITIAL DATA
@@ -106,63 +94,75 @@ const fmtEmp = (id) => `EMP-${String(id).padStart(3, '0')}`;
 
 app.get('/api/init', async (req, res) => {
   try {
-    const [employees] = await pool.query(
-      'SELECT * FROM employee ORDER BY employee_id ASC'
-    );
+    const database = await connectDB();
 
-    const [parts] = await pool.query(
-      'SELECT * FROM part_inventory ORDER BY part_name ASC'
-    );
+    const [rawEmployees, rawParts, rawServices, rawJobOrders, nextSeq] =
+      await Promise.all([
+        database.collection('employees').find({}).sort({ full_name: 1 }).toArray(),
+        database.collection('part_inventory').find({}).sort({ part_name: 1 }).toArray(),
+        database.collection('service_types').find({}).sort({ service_name: 1 }).toArray(),
+        database.collection('job_orders').find({}).sort({ _id: -1 }).toArray(),
+        getNextJoSequence(database)
+      ]);
 
-    const [services] = await pool.query(
-      'SELECT * FROM service_type ORDER BY service_name ASC'
-    );
+    const employees = rawEmployees.map((e) => ({
+      ...e,
+      employee_id: e._id.toString(),
+      emp_display: fmtEmp(e._id)
+    }));
 
-    const [jobOrders] = await pool.query(
-      `SELECT jo.*, v.make, v.model, c.customer_id, c.full_name,
-              adv.full_name AS advisor_name,
-              GROUP_CONCAT(DISTINCT tech.full_name SEPARATOR ', ') AS assigned_workers
-       FROM job_order jo
-       JOIN vehicle v ON jo.plate_no = v.plate_no
-       JOIN customer c ON v.customer_id = c.customer_id
-       JOIN employee adv ON jo.prepared_by_emp_id = adv.employee_id
-       LEFT JOIN jo_line_item li ON jo.jo_id = li.jo_id AND li.item_type = 'Service'
-       LEFT JOIN employee tech ON li.assigned_employee_id = tech.employee_id
-       GROUP BY jo.jo_id
-       ORDER BY jo.jo_id DESC`
-    );
+    const parts = rawParts.map((p) => ({
+      ...p,
+      part_id: p._id.toString(),
+      unit_price: num(p.unit_price)
+    }));
 
-    const [[{ next_id }]] = await pool.query(
-      `SELECT COALESCE(MAX(jo_id), 0) + 1 AS next_id FROM job_order`
-    );
+    const services = rawServices.map((s) => ({
+      ...s,
+      service_id: s._id.toString()
+    }));
+
+    const jobOrders = rawJobOrders.map((jo, idx) => {
+      const lineItems = Array.isArray(jo.line_items) ? jo.line_items : [];
+      const workers = [
+        ...new Set(
+          lineItems
+            .filter((li) => li.item_type === 'Service' && li.assigned_employee?.full_name)
+            .map((li) => li.assigned_employee.full_name)
+        )
+      ].join(', ');
+
+      const joDisplay =
+        jo.jo_number || fmtJo(jo.jo_seq || rawJobOrders.length - idx);
+
+      return {
+        ...jo,
+        jo_id: jo._id.toString(),
+        jo_display: joDisplay,
+        plate_no: jo.vehicle?.plate_no || jo.plate_no || '',
+        make: jo.vehicle?.make || '',
+        model: jo.vehicle?.model || '',
+        customer_id: jo.customer_id ? jo.customer_id.toString() : '',
+        full_name: jo.customer_name || '',
+        cust_display: fmtCust(jo.customer_id || jo._id),
+        advisor_name: jo.prepared_by?.full_name || '',
+        assigned_workers: workers,
+        grand_total: num(jo.grand_total)
+      };
+    });
 
     res.json({
-      employees: employees.map(e => ({
-        ...e,
-        emp_display: fmtEmp(e.employee_id)
-      })),
-
+      employees,
       parts,
       services,
-
-      nextJoDisplay: fmtJo(next_id),
-
-      jobOrders: jobOrders.map(jo => ({
-        ...jo,
-        jo_display: fmtJo(jo.jo_id),
-        cust_display: fmtCust(jo.customer_id)
-      }))
+      nextJoDisplay: fmtJo(nextSeq),
+      jobOrders
     });
-
   } catch (err) {
     console.error('GET /api/init failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to load application data.'
-    });
+    res.status(500).json({ error: 'Unable to load application data.' });
   }
 });
-
 
 // ============================================================
 // 2. GET SINGLE JOB ORDER
@@ -170,52 +170,72 @@ app.get('/api/init', async (req, res) => {
 
 app.get('/api/job-orders/:joId', async (req, res) => {
   try {
-    const [joRows] = await pool.query(
-      `SELECT jo.*, v.make, v.model, v.year_model, v.color,
-              c.customer_id, c.full_name, c.contact_no, c.address,
-              adv.full_name AS advisor_name
-       FROM job_order jo
-       JOIN vehicle v ON jo.plate_no = v.plate_no
-       JOIN customer c ON v.customer_id = c.customer_id
-       JOIN employee adv ON jo.prepared_by_emp_id = adv.employee_id
-       WHERE jo.jo_id = ?`,
-      [req.params.joId]
+    const database = await connectDB();
+    const oid = toObjectId(req.params.joId);
+
+    const jo = await database.collection('job_orders').findOne(
+      oid ? { _id: oid } : { jo_number: req.params.joId }
     );
 
-    if (joRows.length === 0) {
-      return res.status(404).json({
-        error: 'Job Order not found'
-      });
+    if (!jo) {
+      return res.status(404).json({ error: 'Job Order not found' });
     }
 
-    const [items] = await pool.query(
-      `SELECT li.*, p.part_code, e.full_name AS worker_name, e.role AS worker_role
-       FROM jo_line_item li
-       LEFT JOIN part_inventory p ON li.part_id = p.part_id
-       LEFT JOIN employee e ON li.assigned_employee_id = e.employee_id
-       WHERE li.jo_id = ?
-       ORDER BY li.item_type DESC, li.line_item_id ASC`,
-      [req.params.joId]
+    // Fetch customer details for contact_no & address
+    const custOid = toObjectId(jo.customer_id);
+    const customer = custOid
+      ? await database.collection('customers').findOne({ _id: custOid })
+      : null;
+
+    const matchedVehicle =
+      customer?.vehicles?.find((v) => v.plate_no === jo.vehicle?.plate_no) || {};
+
+    // Fetch employee roles for line items
+    const employees = await database.collection('employees').find({}).toArray();
+    const empRoleMap = new Map(
+      employees.map((e) => [e._id.toString(), e.role])
     );
 
-    const header = joRows[0];
+    const items = (jo.line_items || []).map((li, index) => {
+      const empId = li.assigned_employee?.employee_id?.toString() || null;
+      return {
+        line_item_id: index + 1,
+        item_type: li.item_type,
+        part_id: li.part_id ? li.part_id.toString() : null,
+        part_code: li.part_code || null,
+        assigned_employee_id: empId,
+        worker_name: li.assigned_employee?.full_name || null,
+        worker_role: empId ? empRoleMap.get(empId) || null : null,
+        description: li.description,
+        quantity: li.quantity,
+        unit_price: num(li.unit_price),
+        line_total: num(li.line_total)
+      };
+    });
 
     res.json({
-      ...header,
-      jo_display: fmtJo(header.jo_id),
-      cust_display: fmtCust(header.customer_id),
+      ...jo,
+      jo_id: jo._id.toString(),
+      jo_display: jo.jo_number || fmtJo(jo.jo_seq || 1),
+      plate_no: jo.vehicle?.plate_no || '',
+      make: jo.vehicle?.make || matchedVehicle.make || '',
+      model: jo.vehicle?.model || matchedVehicle.model || '',
+      year_model: jo.vehicle?.year_model || matchedVehicle.year_model || null,
+      color: jo.vehicle?.color || matchedVehicle.color || null,
+      customer_id: jo.customer_id ? jo.customer_id.toString() : '',
+      cust_display: fmtCust(jo.customer_id || jo._id),
+      full_name: jo.customer_name || customer?.full_name || '',
+      contact_no: customer?.contact_no || '',
+      address: customer?.address || '',
+      advisor_name: jo.prepared_by?.full_name || '',
+      grand_total: num(jo.grand_total),
       items
     });
-
   } catch (err) {
     console.error('GET /api/job-orders/:joId failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to load this job order.'
-    });
+    res.status(500).json({ error: 'Unable to load this job order.' });
   }
 });
-
 
 // ============================================================
 // 3. LOOKUP VEHICLE AND OWNER BY PLATE NUMBER
@@ -223,45 +243,39 @@ app.get('/api/job-orders/:joId', async (req, res) => {
 
 app.get('/api/vehicles/:plateNo', async (req, res) => {
   try {
-    const [rows] = await pool.execute(
-      `SELECT v.*, c.full_name, c.contact_no
-       FROM vehicle v
-       JOIN customer c ON v.customer_id = c.customer_id
-       WHERE v.plate_no = ?`,
-      [req.params.plateNo.toUpperCase()]
-    );
+    const database = await connectDB();
+    const plate = req.params.plateNo.toUpperCase().trim();
 
-    if (rows.length === 0) {
-      return res.status(404).json({
-        error: 'Plate number not found'
-      });
+    const customer = await database
+      .collection('customers')
+      .findOne({ 'vehicles.plate_no': plate });
+
+    if (!customer) {
+      return res.status(404).json({ error: 'Plate number not found' });
     }
 
-    res.json({
-      ...rows[0],
-      cust_display: fmtCust(rows[0].customer_id)
-    });
+    const vehicle = customer.vehicles.find((v) => v.plate_no === plate);
 
+    res.json({
+      ...vehicle,
+      customer_id: customer._id.toString(),
+      cust_display: fmtCust(customer._id),
+      full_name: customer.full_name,
+      contact_no: customer.contact_no
+    });
   } catch (err) {
     console.error('GET /api/vehicles/:plateNo failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to look up this vehicle.'
-    });
+    res.status(500).json({ error: 'Unable to look up this vehicle.' });
   }
 });
-
 
 // ============================================================
 // 4. REGISTER NEW CUSTOMER AND VEHICLE
 // ============================================================
 
 app.post('/api/customers', async (req, res) => {
-  let conn;
-
   try {
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
+    const database = await connectDB();
 
     const {
       full_name,
@@ -275,256 +289,217 @@ app.post('/api/customers', async (req, res) => {
       color
     } = req.body;
 
-    const [custResult] = await conn.execute(
-      `INSERT INTO customer (full_name, contact_no, email, address)
-       VALUES (?, ?, ?, ?)`,
-      [full_name, contact_no, email || null, address || null]
-    );
+    const cleanPlate = plate_no.toUpperCase().trim();
 
-    const newCustId = custResult.insertId;
+    const newVehicle = {
+      plate_no: cleanPlate,
+      make,
+      model,
+      year_model: year_model ? parseInt(year_model, 10) : null,
+      color: color || null
+    };
 
-    await conn.execute(
-      `INSERT INTO vehicle
-       (plate_no, customer_id, make, model, year_model, color)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [
-        plate_no.toUpperCase(),
-        newCustId,
-        make,
-        model,
-        year_model ? parseInt(year_model, 10) : null,
-        color || null
-      ]
-    );
+    // If customer with same email already exists, add the vehicle to their profile
+    if (email) {
+      const existingCustomer = await database
+        .collection('customers')
+        .findOne({ email: email.trim() });
 
-    await conn.commit();
+      if (existingCustomer) {
+        await database.collection('customers').updateOne(
+          { _id: existingCustomer._id },
+          { $push: { vehicles: newVehicle } }
+        );
+
+        return res.status(201).json({
+          message: `Added plate ${cleanPlate} to existing customer ${existingCustomer.full_name} (${fmtCust(existingCustomer._id)})!`,
+          plate_no: cleanPlate
+        });
+      }
+    }
+
+    const doc = {
+      full_name,
+      contact_no,
+      email: email ? email.trim() : null,
+      address: address || null,
+      vehicles: [newVehicle]
+    };
+
+    const result = await database.collection('customers').insertOne(doc);
 
     res.status(201).json({
-      message: `Saved ${full_name} (${fmtCust(newCustId)}) with plate ${plate_no.toUpperCase()}!`,
-      plate_no: plate_no.toUpperCase()
+      message: `Saved ${full_name} (${fmtCust(result.insertedId)}) with plate ${cleanPlate}!`,
+      plate_no: cleanPlate
     });
-
   } catch (err) {
-    if (conn) await conn.rollback();
-
     console.error('POST /api/customers failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to save the customer and vehicle.'
-    });
-
-  } finally {
-    if (conn) conn.release();
+    if (err.code === 11000) {
+      return res.status(400).json({
+        error: 'Duplicate plate number or email already exists.'
+      });
+    }
+    res.status(500).json({ error: 'Unable to save the customer and vehicle.' });
   }
 });
-
 
 // ============================================================
 // 5. EMPLOYEE MANAGEMENT
 // ============================================================
 
-// ADD EMPLOYEE
-
 app.post('/api/employees', async (req, res) => {
   try {
-    const {
+    const database = await connectDB();
+    const { full_name, role, specialty, contact_no, status } = req.body;
+
+    await database.collection('employees').insertOne({
       full_name,
       role,
-      specialty,
-      contact_no,
-      status
-    } = req.body;
-
-    await pool.execute(
-      `INSERT INTO employee
-       (full_name, role, specialty, contact_no, status)
-       VALUES (?, ?, ?, ?, ?)`,
-      [
-        full_name,
-        role,
-        specialty || null,
-        contact_no || null,
-        status || 'Active'
-      ]
-    );
-
-    res.status(201).json({
-      message: 'Employee profile added!'
+      specialty: specialty || null,
+      contact_no: contact_no || null,
+      status: status || 'Active'
     });
 
+    res.status(201).json({ message: 'Employee profile added!' });
   } catch (err) {
     console.error('POST /api/employees failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to add employee.'
-    });
+    res.status(500).json({ error: 'Unable to add employee.' });
   }
 });
-
-
-// UPDATE EMPLOYEE
 
 app.put('/api/employees/:id', async (req, res) => {
   try {
-    const {
-      full_name,
-      role,
-      specialty,
-      contact_no,
-      status
-    } = req.body;
+    const database = await connectDB();
+    const oid = toObjectId(req.params.id);
+    if (!oid) return res.status(400).json({ error: 'Invalid employee ID.' });
 
-    await pool.execute(
-      `UPDATE employee
-       SET full_name = ?, role = ?, specialty = ?,
-           contact_no = ?, status = ?
-       WHERE employee_id = ?`,
-      [
-        full_name,
-        role,
-        specialty || null,
-        contact_no || null,
-        status,
-        req.params.id
-      ]
+    const { full_name, role, specialty, contact_no, status } = req.body;
+
+    await database.collection('employees').updateOne(
+      { _id: oid },
+      {
+        $set: {
+          full_name,
+          role,
+          specialty: specialty || null,
+          contact_no: contact_no || null,
+          status
+        }
+      }
     );
 
-    res.json({
-      message: 'Employee profile updated!'
-    });
-
+    res.json({ message: 'Employee profile updated!' });
   } catch (err) {
     console.error('PUT /api/employees/:id failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to update employee.'
-    });
+    res.status(500).json({ error: 'Unable to update employee.' });
   }
 });
-
-
-// DELETE EMPLOYEE
 
 app.delete('/api/employees/:id', async (req, res) => {
   try {
-    await pool.execute(
-      `DELETE FROM employee WHERE employee_id = ?`,
-      [req.params.id]
-    );
+    const database = await connectDB();
+    const oid = toObjectId(req.params.id);
+    if (!oid) return res.status(400).json({ error: 'Invalid employee ID.' });
 
-    res.json({
-      message: 'Employee profile removed!'
+    // Prevent deleting an employee referenced in job_orders (replicates SQL RESTRICT)
+    const inUse = await database.collection('job_orders').findOne({
+      $or: [
+        { 'prepared_by.employee_id': oid },
+        { 'line_items.assigned_employee.employee_id': oid }
+      ]
     });
 
+    if (inUse) {
+      return res.status(400).json({
+        error:
+          'Cannot delete employee assigned to existing Job Orders (set status to Inactive instead).'
+      });
+    }
+
+    await database.collection('employees').deleteOne({ _id: oid });
+    res.json({ message: 'Employee profile removed!' });
   } catch (err) {
     console.error('DELETE /api/employees/:id failed:', err);
-
-    res.status(500).json({
-      error: 'Cannot delete employee assigned to existing Job Orders (set status to Inactive instead).'
-    });
+    res.status(500).json({ error: 'Unable to delete employee.' });
   }
 });
-
 
 // ============================================================
 // 6. PARTS INVENTORY MANAGEMENT
 // ============================================================
 
-// ADD PART
-
 app.post('/api/parts', async (req, res) => {
   try {
-    const {
-      part_code,
+    const database = await connectDB();
+    const { part_code, part_name, unit_price, stock_qty } = req.body;
+
+    await database.collection('part_inventory').insertOne({
+      part_code: part_code.toUpperCase().trim(),
       part_name,
-      unit_price,
-      stock_qty
-    } = req.body;
-
-    await pool.execute(
-      `INSERT INTO part_inventory
-       (part_code, part_name, unit_price, stock_qty)
-       VALUES (?, ?, ?, ?)`,
-      [
-        part_code.toUpperCase(),
-        part_name,
-        parseFloat(unit_price),
-        parseInt(stock_qty, 10)
-      ]
-    );
-
-    res.status(201).json({
-      message: 'Part added to inventory!'
+      unit_price: Decimal128.fromString(Number(unit_price).toFixed(2)),
+      stock_qty: parseInt(stock_qty, 10)
     });
 
+    res.status(201).json({ message: 'Part added to inventory!' });
   } catch (err) {
     console.error('POST /api/parts failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to add part to inventory.'
-    });
+    if (err.code === 11000) {
+      return res.status(400).json({ error: 'Part code already exists.' });
+    }
+    res.status(500).json({ error: 'Unable to add part to inventory.' });
   }
 });
-
-
-// UPDATE PART
 
 app.put('/api/parts/:id', async (req, res) => {
   try {
-    const {
-      part_name,
-      unit_price,
-      stock_qty
-    } = req.body;
+    const database = await connectDB();
+    const oid = toObjectId(req.params.id);
+    if (!oid) return res.status(400).json({ error: 'Invalid part ID.' });
 
-    await pool.execute(
-      `UPDATE part_inventory
-       SET part_name = ?, unit_price = ?, stock_qty = ?
-       WHERE part_id = ?`,
-      [
-        part_name,
-        parseFloat(unit_price),
-        parseInt(stock_qty, 10),
-        req.params.id
-      ]
+    const { part_name, unit_price, stock_qty } = req.body;
+
+    await database.collection('part_inventory').updateOne(
+      { _id: oid },
+      {
+        $set: {
+          part_name,
+          unit_price: Decimal128.fromString(Number(unit_price).toFixed(2)),
+          stock_qty: parseInt(stock_qty, 10)
+        }
+      }
     );
 
-    res.json({
-      message: 'Part updated!'
-    });
-
+    res.json({ message: 'Part updated!' });
   } catch (err) {
     console.error('PUT /api/parts/:id failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to update part.'
-    });
+    res.status(500).json({ error: 'Unable to update part.' });
   }
 });
-
-
-// DELETE PART
 
 app.delete('/api/parts/:id', async (req, res) => {
   try {
-    await pool.execute(
-      `DELETE FROM part_inventory WHERE part_id = ?`,
-      [req.params.id]
-    );
+    const database = await connectDB();
+    const oid = toObjectId(req.params.id);
+    if (!oid) return res.status(400).json({ error: 'Invalid part ID.' });
 
-    res.json({
-      message: 'Part deleted from inventory!'
+    // Prevent deleting a part referenced in job_orders (replicates SQL RESTRICT)
+    const inUse = await database.collection('job_orders').findOne({
+      'line_items.part_id': oid
     });
 
+    if (inUse) {
+      return res.status(400).json({
+        error: 'Cannot delete part used in an existing Job Order.'
+      });
+    }
+
+    await database.collection('part_inventory').deleteOne({ _id: oid });
+    res.json({ message: 'Part deleted from inventory!' });
   } catch (err) {
     console.error('DELETE /api/parts/:id failed:', err);
-
-    res.status(500).json({
-      error: 'Cannot delete part used in an existing Job Order.'
-    });
+    res.status(500).json({ error: 'Unable to delete part.' });
   }
 });
-
 
 // ============================================================
 // 7. ADD NEW SERVICE TYPE
@@ -532,46 +507,38 @@ app.delete('/api/parts/:id', async (req, res) => {
 
 app.post('/api/services', async (req, res) => {
   try {
-    const {
-      service_name,
-      category
-    } = req.body;
+    const database = await connectDB();
+    const { service_name, category } = req.body;
 
-    const [result] = await pool.execute(
-      `INSERT INTO service_type (service_name, category)
-       VALUES (?, ?)`,
-      [service_name, category || 'Mechanical']
-    );
+    const result = await database.collection('service_types').insertOne({
+      service_name,
+      category: category || 'Mechanical'
+    });
 
     res.status(201).json({
-      service_id: result.insertId,
+      service_id: result.insertedId.toString(),
       service_name,
       message: 'New service added!'
     });
-
   } catch (err) {
     console.error('POST /api/services failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to add service.'
-    });
+    if (err.code === 11000) {
+      return res.status(400).json({ error: 'Service name already exists.' });
+    }
+    res.status(500).json({ error: 'Unable to add service.' });
   }
 });
-
 
 // ============================================================
 // 8. JOB ORDER MANAGEMENT
 // ============================================================
 
-// CREATE JOB ORDER
-
+// CREATE JOB ORDER (with embedded line_items + stock deduction if Approved)
 app.post('/api/job-orders', async (req, res) => {
-  let conn;
+  const session = client.startSession();
 
   try {
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
-
+    const database = await connectDB();
     const {
       plate_no,
       prepared_by_emp_id,
@@ -580,256 +547,282 @@ app.post('/api/job-orders', async (req, res) => {
       items
     } = req.body;
 
-    // Validate stock availability before inserting.
-    for (const item of items) {
-      if (item.item_type === 'Part' && item.part_id) {
-        const [[part]] = await conn.execute(
-          `SELECT part_name, stock_qty
-           FROM part_inventory
-           WHERE part_id = ?`,
-          [item.part_id]
-        );
+    const cleanPlate = plate_no.toUpperCase().trim();
+    let createdJoDisplay = '';
 
-        if (!part || part.stock_qty < item.quantity) {
-          throw new Error(
-            `Insufficient stock for "${item.description}" (Available: ${part ? part.stock_qty : 0}, Requested: ${item.quantity}).`
-          );
+    await session.withTransaction(async () => {
+      // 1. Find Customer & Vehicle
+      const customer = await database
+        .collection('customers')
+        .findOne({ 'vehicles.plate_no': cleanPlate }, { session });
+
+      if (!customer) {
+        throw new Error(`Vehicle with plate "${cleanPlate}" not found.`);
+      }
+      const vehicle = customer.vehicles.find((v) => v.plate_no === cleanPlate);
+
+      // 2. Find Service Advisor
+      const advisorOid = toObjectId(prepared_by_emp_id);
+      const advisor = advisorOid
+        ? await database
+            .collection('employees')
+            .findOne({ _id: advisorOid }, { session })
+        : await database.collection('employees').findOne({}, { session });
+
+      // 3. Validate stock & build embedded line_items
+      let grandTotalNum = 0;
+      const embeddedItems = [];
+
+      for (const item of items) {
+        const qty = parseInt(item.quantity, 10);
+        const unitPrice = Number(item.unit_price);
+        const lineTotal = qty * unitPrice;
+        grandTotalNum += lineTotal;
+
+        let partOid = null;
+        let partCode = null;
+        let assignedEmployee = null;
+
+        if (item.item_type === 'Part' && item.part_id) {
+          partOid = toObjectId(item.part_id);
+          const part = await database
+            .collection('part_inventory')
+            .findOne({ _id: partOid }, { session });
+
+          if (!part || part.stock_qty < qty) {
+            throw new Error(
+              `Insufficient stock for "${item.description}" (Available: ${
+                part ? part.stock_qty : 0
+              }, Requested: ${qty}).`
+            );
+          }
+          partCode = part.part_code;
+        }
+
+        if (item.assigned_employee_id) {
+          const workerOid = toObjectId(item.assigned_employee_id);
+          if (workerOid) {
+            const worker = await database
+              .collection('employees')
+              .findOne({ _id: workerOid }, { session });
+            if (worker) {
+              assignedEmployee = {
+                employee_id: worker._id,
+                full_name: worker.full_name
+              };
+            }
+          }
+        }
+
+        embeddedItems.push({
+          item_type: item.item_type,
+          ...(partOid ? { part_id: partOid, part_code: partCode } : {}),
+          ...(assignedEmployee ? { assigned_employee: assignedEmployee } : {}),
+          description: item.description,
+          quantity: qty,
+          unit_price: Decimal128.fromString(unitPrice.toFixed(2)),
+          line_total: Decimal128.fromString(lineTotal.toFixed(2))
+        });
+      }
+
+      // 4. Deduct stock immediately if conforme is already signed (Approved)
+      if (conforme_signed) {
+        for (const li of embeddedItems) {
+          if (li.item_type === 'Part' && li.part_id) {
+            await database.collection('part_inventory').updateOne(
+              { _id: li.part_id },
+              { $inc: { stock_qty: -li.quantity } },
+              { session }
+            );
+          }
         }
       }
-    }
 
-    const status = conforme_signed ? 'Approved' : 'Quoted';
+      // 5. Insert Job Order
+      const nextSeq = await getNextJoSequence(database);
+      createdJoDisplay = fmtJo(nextSeq);
+      const now = new Date();
 
-    const conforme_date = conforme_signed
-      ? new Date().toISOString().slice(0, 10)
-      : null;
-
-    const [joResult] = await conn.execute(
-      `INSERT INTO job_order
-       (plate_no, prepared_by_emp_id, jo_date, general_description,
-        status, conforme_signed, conforme_date)
-       VALUES (?, ?, CURDATE(), ?, ?, ?, ?)`,
-      [
-        plate_no,
-        prepared_by_emp_id || 1,
-        general_description || null,
-        status,
-        conforme_signed,
-        conforme_date
-      ]
-    );
-
-    const newJoId = joResult.insertId;
-
-    for (const item of items) {
-      await conn.execute(
-        `INSERT INTO jo_line_item
-         (jo_id, item_type, part_id, assigned_employee_id,
-          description, quantity, unit_price)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          newJoId,
-          item.item_type,
-          item.part_id || null,
-          item.assigned_employee_id || null,
-          item.description,
-          item.quantity,
-          item.unit_price
-        ]
+      await database.collection('job_orders').insertOne(
+        {
+          jo_seq: nextSeq,
+          jo_number: createdJoDisplay,
+          customer_id: customer._id,
+          customer_name: customer.full_name,
+          vehicle: {
+            plate_no: vehicle.plate_no,
+            make: vehicle.make,
+            model: vehicle.model,
+            year_model: vehicle.year_model || null,
+            color: vehicle.color || null
+          },
+          prepared_by: advisor
+            ? { employee_id: advisor._id, full_name: advisor.full_name }
+            : null,
+          jo_date: now,
+          general_description: general_description || null,
+          status: conforme_signed ? 'Approved' : 'Quoted',
+          conforme_signed: Boolean(conforme_signed),
+          conforme_date: conforme_signed ? now : null,
+          line_items: embeddedItems,
+          grand_total: Decimal128.fromString(grandTotalNum.toFixed(2))
+        },
+        { session }
       );
-    }
-
-    if (conforme_signed) {
-      await conn.execute(
-        `UPDATE part_inventory p
-         JOIN jo_line_item li ON p.part_id = li.part_id
-         SET p.stock_qty = p.stock_qty - li.quantity
-         WHERE li.jo_id = ? AND li.item_type = 'Part'`,
-        [newJoId]
-      );
-    }
-
-    await conn.commit();
+    });
 
     res.status(201).json({
-      message: `Saved ${fmtJo(newJoId)} to MySQL!`
+      message: `Saved ${createdJoDisplay} to MongoDB Atlas!`
     });
-
   } catch (err) {
-    if (conn) await conn.rollback();
-
     console.error('POST /api/job-orders failed:', err);
-
-    res.status(400).json({
-      error: err.message
-    });
-
+    res.status(400).json({ error: err.message });
   } finally {
-    if (conn) conn.release();
+    await session.endSession();
   }
 });
 
-
-// UPDATE JOB ORDER STATUS
-
+// UPDATE JOB ORDER STATUS (replicates trg_deduct_part_stock_on_approval)
 app.patch('/api/job-orders/:joId/status', async (req, res) => {
-  let conn;
+  const session = client.startSession();
 
   try {
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
+    const database = await connectDB();
+    const oid = toObjectId(req.params.joId);
+    if (!oid) return res.status(400).json({ error: 'Invalid Job Order ID.' });
 
     const { status } = req.body;
 
-    const [[currentJo]] = await conn.execute(
-      `SELECT status FROM job_order WHERE jo_id = ?`,
-      [req.params.joId]
-    );
+    await session.withTransaction(async () => {
+      const currentJo = await database
+        .collection('job_orders')
+        .findOne({ _id: oid }, { session });
 
-    if (
-      currentJo &&
-      currentJo.status === 'Quoted' &&
-      status === 'Approved'
-    ) {
-      const [shortages] = await conn.execute(
-        `SELECT p.part_name, p.stock_qty, li.quantity
-         FROM jo_line_item li
-         JOIN part_inventory p ON li.part_id = p.part_id
-         WHERE li.jo_id = ?
-           AND li.item_type = 'Part'
-           AND p.stock_qty < li.quantity`,
-        [req.params.joId]
-      );
-
-      if (shortages.length > 0) {
-        throw new Error(
-          `Cannot approve: Insufficient stock for ${shortages[0].part_name} (In stock: ${shortages[0].stock_qty}, Needed: ${shortages[0].quantity}).`
-        );
+      if (!currentJo) {
+        throw new Error('Job Order not found.');
       }
-    }
 
-    const isApprovedOrBeyond = [
-      'Approved',
-      'In Progress',
-      'Completed',
-      'Paid'
-    ].includes(status);
+      // Deduct parts stock when transitioning from Quoted -> Approved
+      if (currentJo.status === 'Quoted' && status === 'Approved') {
+        const partItems = (currentJo.line_items || []).filter(
+          (li) => li.item_type === 'Part' && li.part_id
+        );
 
-    await conn.execute(
-      `UPDATE job_order
-       SET status = ?,
-           conforme_signed = ?,
-           conforme_date = IF(? = TRUE AND conforme_date IS NULL, CURDATE(), conforme_date)
-       WHERE jo_id = ?`,
-      [
-        status,
-        isApprovedOrBeyond,
-        isApprovedOrBeyond,
-        req.params.joId
-      ]
-    );
+        for (const li of partItems) {
+          const part = await database
+            .collection('part_inventory')
+            .findOne({ _id: toObjectId(li.part_id) }, { session });
 
-    await conn.commit();
+          if (!part || part.stock_qty < li.quantity) {
+            throw new Error(
+              `Cannot approve: Insufficient stock for ${
+                part ? part.part_name : li.description
+              } (In stock: ${part ? part.stock_qty : 0}, Needed: ${li.quantity}).`
+            );
+          }
 
-    res.json({
-      message: `Status updated to "${status}"!`
+          await database.collection('part_inventory').updateOne(
+            { _id: part._id },
+            { $inc: { stock_qty: -li.quantity } },
+            { session }
+          );
+        }
+      }
+
+      const isApprovedOrBeyond = [
+        'Approved',
+        'In Progress',
+        'Completed',
+        'Paid'
+      ].includes(status);
+
+      await database.collection('job_orders').updateOne(
+        { _id: oid },
+        {
+          $set: {
+            status,
+            conforme_signed: isApprovedOrBeyond,
+            conforme_date:
+              isApprovedOrBeyond && !currentJo.conforme_date
+                ? new Date()
+                : currentJo.conforme_date
+          }
+        },
+        { session }
+      );
     });
 
+    res.json({ message: `Status updated to "${status}"!` });
   } catch (err) {
-    if (conn) await conn.rollback();
-
     console.error('PATCH /api/job-orders/:joId/status failed:', err);
-
-    res.status(400).json({
-      error: err.message
-    });
-
+    res.status(400).json({ error: err.message });
   } finally {
-    if (conn) conn.release();
+    await session.endSession();
   }
 });
 
-
-// DELETE JOB ORDER
-
+// DELETE JOB ORDER (restores part stock if Approved or In Progress)
 app.delete('/api/job-orders/:joId', async (req, res) => {
-  let conn;
+  const session = client.startSession();
 
   try {
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
+    const database = await connectDB();
+    const oid = toObjectId(req.params.joId);
+    if (!oid) return res.status(400).json({ error: 'Invalid Job Order ID.' });
 
-    const [[jo]] = await conn.execute(
-      `SELECT status FROM job_order WHERE jo_id = ?`,
-      [req.params.joId]
-    );
+    await session.withTransaction(async () => {
+      const jo = await database
+        .collection('job_orders')
+        .findOne({ _id: oid }, { session });
 
-    // Restore part stock if an Approved or In Progress job order is deleted.
-    if (jo && ['Approved', 'In Progress'].includes(jo.status)) {
-      await conn.execute(
-        `UPDATE part_inventory p
-         JOIN jo_line_item li ON p.part_id = li.part_id
-         SET p.stock_qty = p.stock_qty + li.quantity
-         WHERE li.jo_id = ? AND li.item_type = 'Part'`,
-        [req.params.joId]
-      );
-    }
+      if (jo && ['Approved', 'In Progress'].includes(jo.status)) {
+        const partItems = (jo.line_items || []).filter(
+          (li) => li.item_type === 'Part' && li.part_id
+        );
 
-    await conn.execute(
-      `DELETE FROM job_order WHERE jo_id = ?`,
-      [req.params.joId]
-    );
+        for (const li of partItems) {
+          await database.collection('part_inventory').updateOne(
+            { _id: toObjectId(li.part_id) },
+            { $inc: { stock_qty: li.quantity } },
+            { session }
+          );
+        }
+      }
 
-    await conn.commit();
+      await database.collection('job_orders').deleteOne({ _id: oid }, { session });
+    });
 
     res.json({
       message: 'Job Order deleted (and unused part stock restored if applicable)!'
     });
-
   } catch (err) {
-    if (conn) await conn.rollback();
-
     console.error('DELETE /api/job-orders/:joId failed:', err);
-
-    res.status(500).json({
-      error: 'Unable to delete job order.'
-    });
-
+    res.status(500).json({ error: 'Unable to delete job order.' });
   } finally {
-    if (conn) conn.release();
+    await session.endSession();
   }
 });
 
-
 // ============================================================
-// 9. APPLICATION HEALTH CHECK
+// 9 & 10. HEALTH CHECKS
 // ============================================================
 
 app.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'ok'
-  });
+  res.status(200).json({ status: 'ok' });
 });
-
-
-// ============================================================
-// 10. DATABASE HEALTH CHECK
-// Tests the database connection without exposing credentials.
-// ============================================================
 
 app.get('/health/db', async (req, res) => {
   try {
-    await pool.query('SELECT 1');
+    const database = await connectDB();
+    await database.command({ ping: 1 });
 
     res.status(200).json({
       status: 'ok',
       database: 'connected',
-      source: hasHostedDatabaseUrl ? 'hosted' : 'local'
+      dbName: DB_NAME
     });
-
   } catch (err) {
     console.error('[database] Health check failed:', err);
-
     res.status(503).json({
       status: 'error',
       database: 'unavailable',
@@ -838,13 +831,21 @@ app.get('/health/db', async (req, res) => {
   }
 });
 
-
-// ============================================================
-// 11. START SERVER
-// ============================================================
-
 const PORT = Number(process.env.PORT) || 3000;
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`SAMS AutoWorx server running on port ${PORT}`);
-});
+if (process.env.VERCEL !== '1') {
+  connectDB()
+    .then(() => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`SAMS AutoWorx server running on port ${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to connect to MongoDB Atlas on startup:', err);
+      process.exit(1);
+    });
+}
+
+module.exports = app;
+
+  

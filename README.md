@@ -11,7 +11,7 @@ A 3NF-normalized MySQL relational database and Node.js / Express web portal buil
 - **MySQL Triggers**: Automatic calculation of `line_total` and `grand_total`, plus automatic inventory deduction upon client approval (`Quoted` → `Approved`).
 
 ## Setup Instructions
-1. Run `schema.sql` in **MySQL Workbench** to create `sams_autoworx_db`, triggers, and seed data.
+1. Run `sams_autoworx.sql` in **MySQL Workbench** to create `sams_autoworx_db`, triggers, and seed data.
 2. Install dependencies:
    ```bash
    npm install
