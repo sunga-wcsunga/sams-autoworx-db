@@ -2,908 +2,380 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Sam's Autoworks & Auto Detailing Services - Admin Portal</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SAM'S AUTOWORX — Workshop Portal</title>
   <style>
-    body { font-family: Tahoma, sans-serif; background: #f4f4f6; margin: 0; padding: 20px; }
-    .container { max-width: 1140px; margin: auto; background: #fff; padding: 24px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); display: none; }
-    .header { background: #111; color: #eab308; padding: 16px 20px; border-radius: 6px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .header h2 { margin: 0; } .header p { margin: 4px 0 0; color: #ccc; font-size: 13px; }
-    .header-actions { display: flex; gap: 8px; align-items: center; }
-
-    /* Admin Login Screen */
-    .login-wrapper { max-width: 400px; margin: 70px auto; background: #fff; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.12); overflow: hidden; display: none; }
-    .login-banner { background: #111; color: #eab308; padding: 20px 24px; text-align: center; }
-    .login-banner h2 { margin: 0; font-size: 18px; }
-    .login-banner p { margin: 6px 0 0; color: #cbd5e1; font-size: 12px; }
-    .login-body { padding: 24px; }
-    .login-body .field { margin-bottom: 14px; }
-    .login-error { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; padding: 8px 10px; border-radius: 4px; font-size: 12px; margin-bottom: 12px; display: none; }
-
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
-    .kpi-card { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #111; padding: 12px 14px; border-radius: 6px; }
-    .kpi-card.gold { border-left-color: #eab308; }
-    .kpi-card.green { border-left-color: #16a34a; }
-    .kpi-card.red { border-left-color: #dc2626; }
-    .kpi-label { font-size: 11px; font-weight: bold; color: #64748b; text-transform: uppercase; }
-    .kpi-val { font-size: 20px; font-weight: bold; color: #0f172a; margin-top: 4px; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 18px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
-    .tab-btn { background: #e2e8f0; color: #1e293b; }
-    .tab-btn.active { background: #111; color: #eab308; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
-    .grid-5 { display: grid; grid-template-columns: 1.5fr 1.2fr 1.5fr 1fr 0.8fr; gap: 8px; margin-bottom: 10px; }
-    .split-box { display: grid; grid-template-columns: 1fr 1.25fr; gap: 16px; margin: 14px 0; }
-    .card { background: #f8fafc; border: 1px solid #cbd5e1; padding: 14px; border-radius: 6px; }
-    .card h4 { margin: 0 0 10px; color: #0f172a; }
-    label { font-size: 12px; font-weight: bold; display: block; margin-bottom: 4px; }
-    .opt { font-weight: normal; color: #64748b; }
-    input, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
-    button { background: #eab308; border: none; padding: 9px 14px; font-weight: bold; border-radius: 4px; cursor: pointer; }
+    :root { font-family: Tahoma, Arial, sans-serif; color: #0f172a; background: #f4f4f6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; }
+    .container { max-width: 1440px; margin: auto; }
+    .header { background: #111; color: #eab308; padding: 16px 20px; border-radius: 6px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .header h1 { margin: 0; font-size: 21px; }
+    .header p { margin: 5px 0 0; color: #cbd5e1; font-size: 12px; }
+    .header-actions, .toolbar, .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+    button { background: #eab308; color: #111827; border: 0; padding: 9px 14px; font-weight: bold; border-radius: 4px; cursor: pointer; }
     button:hover { background: #ca8a04; color: #fff; }
-    .btn-dark { background: #1e293b; color: #fff; }
-    .btn-dark:hover { background: #334155; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .nav button { background: #e2e8f0; color: #1e293b; }
+    .nav button.active, .btn-dark { background: #1e293b; color: #fff; }
+    .btn-danger { background: #dc2626; color: white; }
     .btn-sm { padding: 6px 10px; font-size: 12px; }
-    .btn-danger { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; }
-    .btn-danger:hover { background: #b91c1c; }
-    .reg-box { background: #fefce8; border: 1px solid #fde047; padding: 16px; border-radius: 6px; margin-bottom: 18px; display: none; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-    th { background: #1e293b; color: #fff; }
-    .badge-part { background: #dbeafe; color: #1e40af; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; }
-    .badge-srv { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+    .login-wrapper, .panel { background: white; border-radius: 8px; box-shadow: 0 2px 10px #00000012; }
+    .login-wrapper { max-width: 420px; margin: 70px auto; overflow: hidden; }
+    .login-banner { background: #111; color: #eab308; padding: 22px; text-align: center; }
+    .login-banner p { color: #cbd5e1; }
+    .login-body, .panel { padding: 20px; }
+    .panel { margin-bottom: 16px; }
+    .panel h2, .panel h3 { margin-top: 0; }
+    .hidden { display: none !important; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi-card { background: white; border: 1px solid #cbd5e1; border-left: 4px solid #111; padding: 14px; border-radius: 6px; }
+    .kpi-card.gold { border-left-color: #eab308; } .kpi-card.green { border-left-color: #16a34a; } .kpi-card.red { border-left-color: #dc2626; }
+    .kpi-label { font-size: 11px; font-weight: bold; color: #64748b; text-transform: uppercase; }
+    .kpi-val { font-size: 21px; font-weight: bold; margin-top: 5px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 4px; }
+    input, select, textarea { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: white; font: inherit; }
+    textarea { min-height: 72px; resize: vertical; }
+    .card { background: #f8fafc; border: 1px solid #cbd5e1; padding: 14px; border-radius: 6px; margin-bottom: 12px; }
+    .card h3, .card h4 { margin: 0 0 10px; }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; min-width: 650px; }
+    .quotation-table th:nth-child(2), .quotation-table td:nth-child(2) { min-width: 125px; white-space: nowrap; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; vertical-align: middle; }
+    th { background: #1e293b; color: white; }
+    td input, td select { min-width: 90px; }
+    .filter-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin: 14px 0 6px; }
+    .filter-bar input, .filter-bar select { width: auto; min-width: 155px; }
     .total-bar { text-align: right; font-size: 18px; font-weight: bold; margin: 14px 0; }
-    .filter-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
-
-    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1000; justify-content: center; align-items: center; padding: 20px; }
-    .modal-sheet { background: #fff; width: 100%; max-width: 780px; max-height: 90vh; overflow-y: auto; padding: 28px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
-    .receipt-head { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 16px; }
-    .receipt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; margin-bottom: 16px; background: #f8fafc; padding: 12px; border-radius: 6px; }
-    .sig-row { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 36px; text-align: center; font-size: 12px; }
-    .sig-line { border-top: 1px solid #111; padding-top: 6px; }
-
+    .balance-box { border: 1px solid #fde047; background: #fefce8; border-radius: 5px; padding: 10px; }
+    .notice { padding: 10px 12px; border-radius: 5px; margin: 10px 0; background: #eff6ff; }
+    .error { background: #fee2e2; color: #991b1b; }
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: #0009; z-index: 20; justify-content: center; align-items: center; padding: 16px; }
+    .modal-sheet { width: min(900px, 100%); max-height: 92vh; overflow-y: auto; background: white; padding: 22px; border-radius: 8px; box-shadow: 0 10px 30px #0005; }
+    .receipt-head { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 14px; }
+    .receipt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: #f8fafc; padding: 12px; margin-bottom: 12px; }
+    .receipt-grid p { margin: 5px 0; }
+    .modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .muted { color: #64748b; font-size: 12px; }
+    .login-error { color: #b91c1c; margin: 8px 0; }
+    @media (max-width: 850px) {
+      body { padding: 10px; } .grid-4, .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid { grid-template-columns: 1fr 1fr; } .header { align-items: flex-start; flex-direction: column; }
+    }
+    @media (max-width: 560px) {
+      .grid, .grid-2, .grid-4, .kpi-grid, .receipt-grid { grid-template-columns: 1fr; }
+      .filter-bar, .filter-bar > div { width: 100%; } .filter-bar input, .filter-bar select { width: 100%; }
+      .panel { padding: 14px; } .modal-sheet { padding: 14px; }
+    }
     @media print {
       body * { visibility: hidden; }
       #joModal, #joModal * { visibility: visible; }
-      #joModal { position: absolute; left: 0; top: 0; background: #fff; padding: 0; display: block !important; }
-      .modal-sheet { box-shadow: none; max-height: none; width: 100%; max-width: 100%; padding: 0; }
+      #joModal { display: block !important; position: absolute; inset: 0; background: white; padding: 0; }
+      .modal-sheet { max-height: none; box-shadow: none; width: 100%; padding: 0; }
       .no-print { display: none !important; }
     }
   </style>
 </head>
 <body>
+  <main class="container">
+    <section class="login-wrapper" id="loginScreen">
+      <header class="login-banner">
+        <h1>SAM'S AUTOWORKS &amp; AUTO DETAILING</h1>
+        <p>Workshop Management Portal</p>
+      </header>
+      <form class="login-body" id="loginForm">
+        <div class="field"><label for="loginUser">USERNAME</label><input id="loginUser" autocomplete="username" required></div>
+        <div class="field"><label for="loginPass">PASSWORD</label><input id="loginPass" type="password" autocomplete="current-password" required></div>
+        <div class="login-error" id="loginError" role="alert"></div>
+        <button type="submit" id="loginBtn" style="width:100%">Sign In</button>
+      </form>
+    </section>
 
-<!-- ADMIN LOGIN GATE -->
-<div class="login-wrapper" id="loginScreen">
-  <div class="login-banner">
-    <h2>SAM'S AUTOWORKS & AUTO DETAILING SERVICES</h2>
-    <p>Admin Portal Login — Authorized Staff Only</p>
-  </div>
-  <form class="login-body" onsubmit="handleLogin(event)">
-    <div class="login-error" id="loginError"></div>
-    <div class="field">
-      <label>ADMIN USERNAME</label>
-      <input id="loginUser" autocomplete="username" required placeholder="Enter admin username">
-    </div>
-    <div class="field">
-      <label>PASSWORD</label>
-      <input type="password" id="loginPass" autocomplete="current-password" required placeholder="Enter password">
-    </div>
-    <button type="submit" id="loginBtn" style="width:100%; margin-top:4px;">Sign In to Workshop Portal</button>
-  </form>
-</div>
-
-<!-- PROTECTED WORKSHOP PORTAL -->
-<div class="container" id="appContainer">
-  <div class="header">
-    <div>
-      <h2>SAM'S AUTOWORKS & AUTO DETAILING SERVICES</h2>
-      <p>Khu Building, Yakapin Ext., Cagayan de Oro City 9000 | Live MongoDB Atlas System</p>
-    </div>
-    <div class="header-actions">
-      <button onclick="toggleRegBox()">+ Register Customer & Vehicle</button>
-      <button class="btn-dark" onclick="handleLogout()">Logout</button>
-    </div>
-  </div>
-
-  <div class="kpi-grid">
-    <div class="kpi-card green">
-      <div class="kpi-label">Paid Revenue</div>
-      <div class="kpi-val" id="kpiPaidRev">₱0.00</div>
-    </div>
-    <div class="kpi-card gold">
-      <div class="kpi-label">Active Jobs (Approved / In Progress)</div>
-      <div class="kpi-val" id="kpiActiveJobs">0</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Pending Quotations</div>
-      <div class="kpi-val" id="kpiQuotedJobs">0</div>
-    </div>
-    <div class="kpi-card red">
-      <div class="kpi-label">Low-Stock Parts (≤ 10 left)</div>
-      <div class="kpi-val" id="kpiLowStock">0</div>
-    </div>
-  </div>
-
-  <div class="tabs">
-    <button class="tab-btn active" id="tabBtnJo" onclick="switchTab('jo')">1. Quotation & Job Orders</button>
-    <button class="tab-btn" id="tabBtnParts" onclick="switchTab('parts')">2. Parts Inventory (CRUD)</button>
-    <button class="tab-btn" id="tabBtnEmp" onclick="switchTab('emp')">3. Employee Profiles (CRUD)</button>
-  </div>
-
-  <div class="reg-box" id="regBox">
-    <h3 style="margin-top:0;">New Customer & Vehicle Registration <span class="opt">(Customer ID auto-generated; Plate No. is Unique)</span></h3>
-    <div class="grid-4">
-      <div><label>FULL NAME *</label><input id="regName" placeholder="e.g. Hailie Jade Acuzar"></div>
-      <div><label>CONTACT # *</label><input id="regContact" placeholder="e.g. 0917 153 4439"></div>
-      <div><label>EMAIL <span class="opt">(Optional)</span></label><input id="regEmail" placeholder="hjacuzar@gmail.com"></div>
-      <div><label>ADDRESS <span class="opt">(Optional)</span></label><input id="regAddress" placeholder="Cagayan de Oro City"></div>
-    </div>
-    <div class="grid-4">
-      <div><label>PLATE NO. (UNIQUE) *</label><input id="regPlate" placeholder="Any plate or sticker"></div>
-      <div><label>MAKE *</label><input id="regMake" placeholder="e.g. Mitsubishi"></div>
-      <div><label>MODEL *</label><input id="regModel" placeholder="e.g. Mirage"></div>
-      <div><label>YEAR & COLOR <span class="opt">(Optional)</span></label>
-        <div style="display:flex; gap:6px;">
-          <input type="number" id="regYear" placeholder="2024" style="width:45%;">
-          <input id="regColor" placeholder="Red" style="width:55%;">
+    <div id="appContainer" class="hidden">
+      <header class="header">
+        <div>
+          <h1>SAM'S AUTOWORKS &amp; AUTO DETAILING SERVICES</h1>
+          <p>Khu Building, Yakapin Ext., Cagayan de Oro City 9000 | <span id="userBadge"></span></p>
         </div>
-      </div>
-    </div>
-    <div style="text-align:right;">
-      <button class="btn-dark" onclick="registerCustomerVehicle()">Save Customer & Vehicle</button>
-    </div>
-  </div>
-
-  <div id="viewJo">
-    <div class="grid">
-      <div>
-        <label>PLATE NO. (Try: KAD-4821, KAE-9104)</label>
-        <div style="display:flex; gap:6px;">
-          <input id="plateInput" placeholder="Enter Plate No.">
-          <button onclick="lookupPlate()">Search</button>
+        <div class="header-actions">
+          <button class="btn-dark" id="refreshBtn" type="button">Refresh</button>
+          <button class="btn-dark" id="logoutBtn" type="button">Logout</button>
         </div>
-      </div>
-      <div><label>CUSTOMER (AUTO-ID)</label><input id="custName" readonly></div>
-      <div><label>VEHICLE MAKE & MODEL</label><input id="makeModel" readonly></div>
-    </div>
+      </header>
+      <nav class="nav" id="navigation" aria-label="Main navigation"></nav>
 
-    <div class="grid">
-      <div><label>J.O # (AUTO-GENERATED)</label><input id="joNumber" readonly style="background:#f1f5f9; font-weight:bold;"></div>
-      <div><label>GENERAL NOTES <span class="opt">(Optional)</span></label><input id="genDesc" placeholder="e.g. Full PMS & Ceramic Detailing"></div>
-      <div><label>PREPARED BY (SERVICE ADVISOR)</label><select id="advisorSelect"></select></div>
-    </div>
-
-    <div class="split-box">
-      <div class="card">
-        <h4>A. Add Spare Part (From Inventory)</h4>
-        <label>SELECT PART</label>
-        <select id="partSelect" onchange="syncPartPrice()" style="margin-bottom:8px;"></select>
-        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px; align-items:end;">
-          <div><label>QUANTITY</label><input type="number" id="partQty" value="1" min="1"></div>
-          <div><label>UNIT PRICE (₱)</label><input type="number" id="partPrice" step="0.01"></div>
-          <button onclick="addPartItem()">+ Add Part</button>
+      <section class="page" id="page-dashboard">
+        <div class="kpi-grid">
+          <div class="kpi-card green"><div class="kpi-label">Paid Revenue</div><div class="kpi-val" id="kpiPaidRev">₱0.00</div></div>
+          <div class="kpi-card gold"><div class="kpi-label">Active Jobs</div><div class="kpi-val" id="kpiActiveJobs">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Pending Quotations</div><div class="kpi-val" id="kpiQuotedJobs">0</div></div>
+          <div class="kpi-card red"><div class="kpi-label">Low-Stock Parts</div><div class="kpi-val" id="kpiLowStock">0</div></div>
         </div>
-      </div>
-
-      <div class="card">
-        <h4>B. Add Specific Service (Custom Price & Assigned Worker)</h4>
-        <div style="display:flex; gap:6px; margin-bottom:8px;">
-          <select id="serviceSelect" onchange="fillServiceSpec()" style="flex:2;"></select>
-          <button type="button" class="btn-dark" onclick="addNewServiceCatalog()">+ New Type</button>
-        </div>
-        <div style="display:grid; grid-template-columns: 1.4fr 1fr; gap:8px; margin-bottom:8px;">
-          <div>
-            <label>SPECIFIC SERVICE DESCRIPTION *</label>
-            <input id="serviceSpecInput" placeholder="e.g. Ceramic Coating - SUV Size">
+        <section class="panel">
+          <h2>Workshop Overview</h2>
+          <p id="dashboardMessage">Review current quotations, job orders, and inventory.</p>
+          <div class="toolbar">
+            <button type="button" data-go="quotations" data-admin>Create Quotation / Job Order</button>
+            <button type="button" class="btn-dark" data-go="jobs">View Job Orders</button>
+            <button type="button" class="btn-dark" data-go="quotations">View Quotations</button>
           </div>
-          <div>
-            <label>WORKED ON BY (EMPLOYEE) *</label>
-            <select id="workerSelect"></select>
+        </section>
+      </section>
+
+      <section class="page hidden" id="page-customers">
+        <section class="panel"><h2>Customers</h2><p class="muted">Customer details and registered vehicles.</p>
+          <div class="filter-bar"><input id="customerSearch" placeholder="Search customer, contact, email">
+          <button type="button" data-staff id="showCustomerForm">Register Customer &amp; Vehicle</button></div>
+          <div class="card hidden" id="customerForm">
+            <h3 id="customerFormTitle">New Customer and Vehicle</h3>
+            <div class="field"><label for="regExistingCustomer">Add vehicle to existing customer (optional)</label>
+              <select id="regExistingCustomer"><option value="">Register a new customer</option></select></div>
+            <div class="grid-4" id="customerIdentityFields">
+              <div class="field"><label>Full Name *</label><input id="regName"></div>
+              <div class="field"><label>Contact *</label><input id="regContact"></div>
+              <div class="field"><label>Email</label><input id="regEmail" type="email"></div>
+              <div class="field"><label>Address</label><input id="regAddress"></div>
+            </div>
+            <div class="grid-4">
+              <div class="field"><label>Plate Number *</label><input id="regPlate"></div>
+              <div class="field"><label>Make *</label><input id="regMake"></div>
+              <div class="field"><label>Model *</label><input id="regModel"></div>
+              <div class="field"><label>Year / Color</label><div class="grid-2"><input id="regYear" type="number" placeholder="Year"><input id="regColor" placeholder="Color"></div></div>
+            </div>
+            <button type="button" id="registerCustomerBtn">Save Customer &amp; Vehicle</button>
           </div>
+          <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Contact</th><th>Email</th><th>Address</th><th>Vehicle Information</th><th data-staff>Actions</th></tr></thead><tbody id="customerTable"></tbody></table></div>
+        </section>
+      </section>
+
+      <section class="page hidden" id="page-quotations">
+        <section class="panel">
+          <h2>Quotations</h2>
+          <div class="card hidden" id="quoteEditor">
+            <h3 id="editorTitle">Create Quotation</h3>
+            <div class="grid">
+              <div class="field"><label>Vehicle Plate *</label><select id="plateSelect"></select></div>
+              <div class="field"><label>Customer</label><input id="editorCustomer" readonly></div>
+              <div class="field"><label>Prepared By</label><select id="advisorSelect"></select></div>
+            </div>
+            <div class="field"><label>General Notes</label><input id="genDesc" maxlength="500"></div>
+            <div class="grid-2">
+              <div class="card">
+                <h4>Add Inventory Part</h4>
+                <div class="field"><label>Part</label><select id="partSelect"></select></div>
+                <div class="grid-2"><div class="field"><label>Quantity</label><input id="partQty" type="number" min="1" value="1"></div><button type="button" id="addPartBtn">Add Part</button></div>
+              </div>
+              <div class="card">
+                <h4>Add Service</h4>
+                <div class="field"><label>Service preset</label><select id="serviceSelect"></select></div>
+                <div class="field"><label>Description *</label><input id="serviceSpecInput" maxlength="150"></div>
+                <div class="field"><label>Assigned Employee *</label><select id="workerSelect"></select></div>
+                <div class="grid-2"><div class="field"><label>Quantity</label><input id="serviceQty" type="number" min="1" value="1"></div><div class="field"><label>Unit Price (₱)</label><input id="servicePrice" type="number" min="0" step="0.01"></div></div>
+                <button type="button" id="addServiceBtn">Add Service</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table><thead><tr><th>Type</th><th>Qty</th><th>Description</th><th>Assigned Employee</th><th>Unit Price</th><th>Line Total</th><th class="no-print">Remove</th></tr></thead><tbody id="itemsBody"></tbody></table></div>
+            <div class="total-bar">Grand Total: <span id="grandTotal">₱0.00</span></div>
+            <div class="grid-2">
+              <div class="field"><label><input id="approvedWithDownpayment" type="checkbox" style="width:auto"> Approved with Downpayment</label>
+                <div id="downpaymentFields" class="balance-box hidden">
+                  <label for="downpaymentAmount">Downpayment Amount</label>
+                  <input id="downpaymentAmount" type="number" min="0.01" step="0.01">
+                  <p>Remaining Balance: <strong id="remainingBalance">₱0.00</strong></p>
+                </div>
+              </div>
+              <div class="toolbar" style="align-self:end">
+                <button type="button" id="saveJobOrderBtn">Save Quotation</button>
+                <button type="button" class="btn-dark hidden" id="cancelEditBtn">Cancel</button>
+              </div>
+            </div>
+          </div>
+          <div class="filter-bar">
+            <input id="quotationSearch" placeholder="Search number, customer, plate">
+            <select id="quotationStatus"><option value="">All quotation statuses</option><option>Quoted</option></select>
+          </div>
+          <div class="table-wrap"><table class="quotation-table"><thead><tr><th>JO / Quotation #</th><th>Date Created</th><th>Customer</th><th>Vehicle</th><th>Plate</th><th>Grand Total</th><th>Status</th><th>Actions</th></tr></thead><tbody id="quotationTable"></tbody></table></div>
+        </section>
+      </section>
+
+      <section class="page hidden" id="page-jobs">
+        <section class="panel"><h2>Job Orders</h2>
+          <div class="filter-bar"><input id="jobSearch" placeholder="Search number, customer, plate">
+            <select id="jobStatus"><option value="">All job statuses</option><option>In Progress</option><option>Completed</option><option>Paid</option></select></div>
+          <div class="table-wrap"><table><thead><tr><th>Job Order #</th><th>Customer</th><th>Vehicle</th><th>Plate</th><th>Assigned Employee</th><th>Date Created</th><th>Grand Total</th><th>Downpayment</th><th>Remaining Balance</th><th>Status</th><th>Actions</th></tr></thead><tbody id="jobTable"></tbody></table></div>
+        </section>
+      </section>
+
+      <section class="page hidden" id="page-employees">
+        <section class="panel"><h2>Employee Profiles</h2>
+          <div class="card hidden" data-admin id="employeeCreate">
+            <h3>Add Employee Account</h3>
+            <div class="grid-4">
+              <div class="field"><label>Full Name *</label><input id="newEmpName"></div>
+              <div class="field"><label>Position *</label><select id="newEmpRole"></select></div>
+              <div class="field"><label>Username *</label><input id="newEmpUsername" autocomplete="off"></div>
+              <div class="field"><label>Initial Password (12+ chars) *</label><input id="newEmpPassword" type="password" autocomplete="new-password"></div>
+            </div>
+            <div class="grid-2"><div class="field"><label>Specialty</label><input id="newEmpSpec"></div><div class="field"><label>Contact</label><input id="newEmpContact"></div></div>
+            <button type="button" id="createEmployeeBtn">Create Employee</button>
+          </div>
+          <div class="filter-bar"><input id="employeeSearch" placeholder="Search employee profiles"></div>
+          <div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Position</th><th>Specialty</th><th>Contact</th><th>Personal Info</th><th>Status</th><th>Account</th><th data-admin>Admin Actions</th></tr></thead><tbody id="employeeTable"></tbody></table></div>
+        </section>
+      </section>
+
+      <section class="page hidden" id="page-parts">
+        <section class="panel"><h2>Parts Inventory</h2>
+          <div class="card hidden" data-admin id="partCreate">
+            <h3>Add Inventory Part</h3>
+            <div class="grid-4"><div class="field"><label>Code</label><input id="newPartCode"></div><div class="field"><label>Name</label><input id="newPartName"></div><div class="field"><label>Unit Price</label><input id="newPartPrice" type="number" min="0" step="0.01"></div><div class="field"><label>Initial Stock</label><input id="newPartStock" type="number" min="0" step="1" value="0"></div></div>
+            <button type="button" id="createPartBtn">Add Part</button>
+          </div>
+          <div class="filter-bar"><input id="partSearch" placeholder="Search part code or name"></div>
+          <div class="table-wrap"><table><thead><tr><th>Code</th><th>Part Name</th><th>Unit Price</th><th>Stock</th><th data-admin>Actions</th></tr></thead><tbody id="partTable"></tbody></table></div>
+        </section>
+      </section>
+
+      <section class="page hidden" id="page-services">
+        <section class="panel"><h2>Service Types</h2>
+          <div class="card hidden" data-admin id="serviceCreate"><h3>Add Service Type</h3>
+            <div class="grid-2"><div class="field"><label>Name</label><input id="newServiceName"></div><div class="field"><label>Category</label><select id="newServiceCategory"></select></div></div>
+            <button type="button" id="createServiceBtn">Add Service Type</button>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Service Type</th><th>Category</th><th data-admin>Actions</th></tr></thead><tbody id="serviceTable"></tbody></table></div>
+        </section>
+      </section>
+
+      <section class="page hidden" id="page-reports">
+        <section class="panel"><h2>Reports</h2><div id="reportCards" class="kpi-grid"></div><p class="muted">Report data is calculated from current MongoDB records.</p></section>
+      </section>
+
+      <section class="page hidden" id="page-activity">
+        <section class="panel"><h2>Activity Logs</h2>
+          <div class="filter-bar">
+            <input id="logUser" placeholder="User"><select id="logRole"><option value="">All roles</option><option>Admin</option><option>Employee</option></select>
+            <input id="logModule" placeholder="Module"><input id="logActivity" placeholder="Activity">
+            <input id="logFrom" type="date" aria-label="From date"><input id="logTo" type="date" aria-label="To date">
+            <button type="button" id="filterLogsBtn">Search</button>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Date &amp; Time</th><th>User</th><th>Role</th><th>Activity</th><th>Module</th><th>Record ID</th><th>Description</th></tr></thead><tbody id="activityTable"></tbody></table></div>
+        </section>
+      </section>
+
+      <section class="page hidden" id="page-profile">
+        <section class="panel"><h2>Account / Profile</h2><p id="profileIdentity"></p>
+          <div id="employeeProfileFields" class="hidden">
+            <div class="grid-2"><div class="field"><label>Contact</label><input id="profileContact"></div><div class="field"><label>Email</label><input id="profileEmail" type="email"></div></div>
+            <div class="grid-2"><div class="field"><label>Address</label><input id="profileAddress"></div><div class="field"><label>Emergency Contact</label><input id="profileEmergency"></div></div>
+            <div class="field"><label>Additional Information</label><textarea id="profileBio" maxlength="1000"></textarea></div>
+            <button type="button" id="saveProfileBtn">Save My Profile</button>
+            <hr>
+            <h3>Change Password</h3>
+            <div class="grid-2"><div class="field"><label>Current Password</label><input type="password" id="currentPassword" autocomplete="current-password"></div><div class="field"><label>New Password (12+ chars)</label><input type="password" id="newPassword" autocomplete="new-password"></div></div>
+            <button type="button" id="changePasswordBtn">Change Password</button>
+          </div>
+          <div class="hidden" data-admin id="accessCodePanel">
+            <hr><h3>Manage Employee Job-Order Access Code</h3>
+            <p class="muted">Employees may use this code once to edit an eligible Quoted Job Order. The stored value is salted and hashed.</p>
+            <div class="grid-2"><div class="field"><label>New Access Code (8+ characters)</label><input id="newAccessCode" type="password" autocomplete="new-password"></div><button type="button" id="saveAccessCodeBtn">Set / Reset Access Code</button></div>
+          </div>
+        </section>
+      </section>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="customerProfileModal" role="dialog" aria-modal="true" aria-labelledby="customerProfileTitle">
+    <section class="modal-sheet" style="max-width:720px">
+      <header class="receipt-head">
+        <div><h2 id="customerProfileTitle" style="margin:0">Customer Profile</h2><p id="customerProfileDisplay" class="muted"></p></div>
+      </header>
+      <div id="customerProfileDetails">
+        <div class="receipt-grid">
+          <p><b>Customer Name:</b> <span id="customerProfileName"></span></p>
+          <p><b>Contact Number:</b> <span id="customerProfileContact"></span></p>
+          <p><b>Email:</b> <span id="customerProfileEmail"></span></p>
+          <p><b>Address:</b> <span id="customerProfileAddress"></span></p>
         </div>
-        <div style="display:grid; grid-template-columns: 0.8fr 1.2fr 1fr; gap:8px; align-items:end;">
-          <div><label>QTY</label><input type="number" id="serviceQty" value="1" min="1"></div>
-          <div><label>SERVICE PRICE (₱) *</label><input type="number" id="servicePrice" placeholder="e.g. 15000" step="0.01"></div>
-          <button onclick="addServiceItem()">+ Add Service</button>
+        <h3>Vehicle Information</h3>
+        <div id="customerProfileVehicles"></div>
+      </div>
+      <div id="customerProfileForm" class="hidden">
+        <h3>CUSTOMER INFORMATION</h3>
+        <div class="grid-2">
+          <div class="field"><label for="customerProfileNameInput">Customer Full Name *</label><input id="customerProfileNameInput" maxlength="150" required></div>
+          <div class="field"><label for="customerProfileContactInput">Contact Number *</label><input id="customerProfileContactInput" maxlength="50" required></div>
+          <div class="field"><label for="customerProfileEmailInput">Email Address</label><input id="customerProfileEmailInput" type="email" maxlength="254"></div>
+          <div class="field"><label for="customerProfileAddressInput">Home Address</label><textarea id="customerProfileAddressInput" maxlength="1000"></textarea></div>
         </div>
+        <h3>VEHICLE INFORMATION</h3>
+        <div id="customerProfileVehicleEditor"></div>
+        <button type="button" class="btn-dark" id="addCustomerProfileVehicleBtn">Add Another Vehicle</button>
       </div>
-    </div>
-
-    <table>
-      <thead><tr><th>TYPE</th><th>QTY</th><th>SPECIFIC DESCRIPTION</th><th>ASSIGNED EMPLOYEE</th><th>UNIT PRICE</th><th>TOTAL</th><th>REMOVE</th></tr></thead>
-      <tbody id="itemsBody"></tbody>
-    </table>
-
-    <div class="total-bar">GRAND TOTAL: ₱<span id="grandTotal">0.00</span></div>
-
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <label><input type="checkbox" id="conformeCheck" style="width:auto;"> Client Signed CONFORME (Approve & Deduct Part Stock Immediately)</label>
-      <button onclick="submitJobOrder()">Save Job Order to MongoDB</button>
-    </div>
-
-    <hr style="margin:24px 0;">
-    <div class="filter-bar">
-      <h3 style="margin:0;">Live MongoDB `job_orders` Collection Records</h3>
-      <div style="display:flex; gap:8px; width:460px;">
-        <input id="joSearchInput" placeholder="Filter by Plate No., J.O #, or Client..." oninput="renderJoTable()">
-        <select id="joStatusFilter" onchange="renderJoTable()" style="width:170px;">
-          <option value="">All Statuses</option>
-          <option value="Quoted">Quoted</option>
-          <option value="Approved">Approved</option>
-          <option value="In Progress">In Progress</option>
-          <option value="Completed">Completed</option>
-          <option value="Paid">Paid</option>
-        </select>
+      <div id="customerProfileError" class="login-error" role="alert"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-dark" id="editCustomerProfileBtn">Edit</button>
+        <button type="button" class="hidden" id="saveCustomerProfileBtn">Save Changes</button>
+        <button type="button" class="btn-dark hidden" id="cancelCustomerProfileEditBtn">Cancel</button>
+        <button type="button" class="btn-dark" id="closeCustomerProfileBtn">Close</button>
       </div>
-    </div>
-
-    <table>
-      <thead><tr><th>J.O #</th><th>DATE</th><th>PLATE NO.</th><th>CUSTOMER</th><th>WORKED ON BY</th><th>GRAND TOTAL</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
-      <tbody id="joTableBody"></tbody>
-    </table>
+    </section>
   </div>
 
-  <div id="viewParts" style="display:none;">
-    <h3>Parts Inventory Management (`part_inventory` CRUD)</h3>
-    <div class="card" style="margin-bottom:16px;">
-      <h4>Add New Spare Part</h4>
-      <div class="grid-4">
-        <div><label>PART CODE *</label><input id="newPartCode" placeholder="e.g. PRT-AIR-01"></div>
-        <div><label>PART NAME *</label><input id="newPartName" placeholder="e.g. Engine Air Filter"></div>
-        <div><label>UNIT PRICE (₱) *</label><input type="number" id="newPartPrice" placeholder="650.00"></div>
-        <div><label>INITIAL STOCK *</label><input type="number" id="newPartStock" value="20"></div>
+  <div class="modal-backdrop" id="joModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <section class="modal-sheet">
+      <header class="receipt-head"><div><h2 id="modalTitle" style="margin:0">Job Order</h2><div id="mJoDateStatus"></div><p><b>Date Created:</b> <span id="mJoCreatedAt"></span></p></div><div id="mJoDisplay" style="font-weight:bold;font-size:18px"></div></header>
+      <div class="receipt-grid">
+        <div><p><b>Customer:</b> <span id="mCustName"></span></p><p><b>Contact / Email:</b> <span id="mCustContact"></span></p><p><b>Address:</b> <span id="mAddress"></span></p><p><b>Advisor:</b> <span id="mAdvisor"></span></p></div>
+        <div><p><b>Plate:</b> <span id="mPlate"></span></p><p><b>Vehicle:</b> <span id="mVehicle"></span></p><p><b>Notes:</b> <span id="mNotes"></span></p></div>
       </div>
-      <div style="text-align:right;"><button class="btn-dark" onclick="createPart()">+ Add Part to Inventory</button></div>
-    </div>
-
-    <table>
-      <thead><tr><th>CODE</th><th>PART NAME</th><th>UNIT PRICE (₱)</th><th>STOCK QTY</th><th>ACTIONS</th></tr></thead>
-      <tbody id="partsCrudBody"></tbody>
-    </table>
+      <div class="table-wrap"><table><thead><tr><th>Type</th><th>Description</th><th>Assigned Employee</th><th>Qty</th><th>Unit Price</th><th>Line Total</th></tr></thead><tbody id="mItemsBody"></tbody></table></div>
+      <div class="total-bar">Grand Total: <span id="mGrandTotal"></span></div>
+      <div class="grid-2"><div class="balance-box">Downpayment: <strong id="mDownpayment"></strong></div><div class="balance-box">Remaining Balance: <strong id="mRemaining"></strong></div></div>
+      <p><b>Total Amount Paid:</b> <span id="mTotalPaid"></span></p>
+      <p><b>Approved with Downpayment:</b> <span id="mApproval"></span></p>
+      <h3>Payment History</h3>
+      <div class="table-wrap"><table><thead><tr><th>Date &amp; Time</th><th>Amount</th><th>Processed By</th><th>Remaining Balance</th></tr></thead><tbody id="paymentHistoryTable"></tbody></table></div>
+      <div class="field hidden" id="modalStatusWrap"><label for="modalStatus">Status</label><select id="modalStatus"></select><button type="button" id="saveStatusBtn">Update Status</button></div>
+      <div class="modal-actions no-print">
+        <button type="button" class="btn-dark hidden" id="modalEditBtn">Edit</button>
+        <button type="button" class="hidden" id="modalPayBtn">PAY</button>
+        <button type="button" class="btn-danger hidden" id="modalDeleteBtn">Delete</button>
+        <button type="button" class="btn-dark" id="printBtn">Print</button>
+        <button type="button" id="closeModalBtn">Close</button>
+      </div>
+    </section>
   </div>
 
-  <div id="viewEmp" style="display:none;">
-    <h3>Employee Profiles Management (`employees` CRUD)</h3>
-    <div class="card" style="margin-bottom:16px;">
-      <h4>Register New Workshop Employee / Technician</h4>
-      <div class="grid-5">
-        <div><label>FULL NAME *</label><input id="newEmpName" placeholder="e.g. Miguel Santos"></div>
-        <div><label>ROLE *</label>
-          <select id="newEmpRole">
-            <option value="Office Secretary">Office Secretary</option>
-            <option value="Service Advisor">Service Advisor</option>
-            <option value="Senior Mechanic">Senior Mechanic</option>
-            <option value="Auto Detailer">Auto Detailer</option>
-            <option value="Painter">Painter</option>
-            <option value="Auto Electrician">Auto Electrician</option>
-          </select>
-        </div>
-        <div><label>SPECIALTY <span class="opt">(Optional)</span></label><input id="newEmpSpec" placeholder="e.g. Underchassis & Alignment"></div>
-        <div><label>CONTACT # <span class="opt">(Optional)</span></label><input id="newEmpContact" placeholder="0917-000-0000"></div>
-        <div style="display:flex; align-items:flex-end;">
-          <button class="btn-dark" style="width:100%;" onclick="createEmployee()">+ Add</button>
-        </div>
+  <div class="modal-backdrop" id="paymentModal" role="dialog" aria-modal="true" aria-labelledby="paymentTitle">
+    <section class="modal-sheet" style="max-width:460px">
+      <h2 id="paymentTitle">Record Payment</h2>
+      <p><b>Job Order:</b> <span id="paymentJoDisplay"></span></p>
+      <p><b>Current Remaining Balance:</b> <span id="paymentCurrentBalance"></span></p>
+      <div class="field"><label for="paymentAmount">Payment Amount (₱)</label>
+        <input id="paymentAmount" type="number" min="0.01" step="0.01" required></div>
+      <div id="paymentError" class="login-error" role="alert"></div>
+      <div class="modal-actions">
+        <button type="button" id="confirmPaymentBtn">Confirm Payment</button>
+        <button type="button" class="btn-dark" id="cancelPaymentBtn">Cancel</button>
       </div>
-    </div>
-
-    <table>
-      <thead><tr><th>ID</th><th>FULL NAME</th><th>ROLE</th><th>SPECIALTY</th><th>CONTACT #</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
-      <tbody id="empCrudBody"></tbody>
-    </table>
+    </section>
   </div>
-</div>
 
-<div class="modal-backdrop" id="joModal" onclick="if(event.target===this) closeJoModal()">
-  <div class="modal-sheet">
-    <div class="receipt-head">
-      <div>
-        <h2 style="margin:0;">SAM'S AUTOWORKS & AUTO DETAILING SERVICES</h2>
-        <div style="font-size:12px; color:#475569;">Khu Building, Yakapin Ext., Cagayan de Oro City 9000</div>
-      </div>
-      <div style="text-align:right;">
-        <div style="font-size:18px; font-weight:bold;" id="mJoDisplay">JO-2026-0001</div>
-        <div style="font-size:12px;" id="mJoDateStatus">Date: — | Status: —</div>
-      </div>
-    </div>
-
-    <div class="receipt-grid">
-      <div>
-        <div><b>Customer:</b> <span id="mCustName">—</span></div>
-        <div><b>Contact / Address:</b> <span id="mCustContact">—</span></div>
-        <div><b>Prepared By (Advisor):</b> <span id="mAdvisor">—</span></div>
-      </div>
-      <div>
-        <div><b>Plate No.:</b> <span id="mPlate">—</span></div>
-        <div><b>Vehicle:</b> <span id="mVehicle">—</span></div>
-        <div><b>Notes:</b> <span id="mNotes">—</span></div>
-      </div>
-    </div>
-
-    <table>
-      <thead>
-        <tr>
-          <th>TYPE</th>
-          <th>DESCRIPTION</th>
-          <th>WORKED ON BY</th>
-          <th>QTY</th>
-          <th>UNIT PRICE</th>
-          <th>LINE TOTAL</th>
-        </tr>
-      </thead>
-      <tbody id="mItemsBody"></tbody>
-    </table>
-
-    <div class="total-bar">GRAND TOTAL: ₱<span id="mGrandTotal">0.00</span></div>
-
-    <div class="sig-row">
-      <div><div class="sig-line" id="mSigAdvisor">Service Advisor</div></div>
-      <div><div class="sig-line" id="mSigClient">Client Conforme Signature</div></div>
-    </div>
-
-    <div class="no-print" style="display:flex; justify-content:flex-end; gap:10px; margin-top:24px;">
-      <button class="btn-dark" onclick="window.print()">Print Job Order / Receipt</button>
-      <button onclick="closeJoModal()">Close</button>
-    </div>
+  <div class="modal-backdrop" id="authorizationModal" role="dialog" aria-modal="true" aria-labelledby="authorizationTitle">
+    <section class="modal-sheet" style="max-width:460px">
+      <h2 id="authorizationTitle">Authorization Required</h2>
+      <p>Enter the authorized access code to edit this Quotation.</p>
+      <div class="field"><label for="accessCodeInput">Access Code</label><input id="accessCodeInput" type="password" autocomplete="one-time-code"></div>
+      <div id="authorizationError" class="login-error" role="alert"></div>
+      <div class="modal-actions"><button type="button" class="btn-dark" id="verifyCodeBtn">Verify</button><button type="button" id="cancelCodeBtn">Cancel</button></div>
+    </section>
   </div>
-</div>
 
-<script>
-  let selectedPlateNo = null;
-  let employeesList = [];
-  let partsList = [];
-  let servicesList = [];
-  let allJobOrders = [];
-  let currentItems = [];
-
-  // ============================================================
-  // ADMIN AUTH FLOW
-  // ============================================================
-
-  function showLoginScreen() {
-    document.getElementById('appContainer').style.display = 'none';
-    document.getElementById('loginScreen').style.display = 'block';
-  }
-
-  function showAppScreen() {
-    document.getElementById('loginScreen').style.display = 'none';
-    document.getElementById('appContainer').style.display = 'block';
-  }
-
-  async function checkAuthAndBoot() {
-    try {
-      const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
-      if (!res.ok) {
-        showLoginScreen();
-        return;
-      }
-      showAppScreen();
-      await init();
-    } catch {
-      showLoginScreen();
-    }
-  }
-
-  async function handleLogin(e) {
-    e.preventDefault();
-    const errBox = document.getElementById('loginError');
-    const btn = document.getElementById('loginBtn');
-    errBox.style.display = 'none';
-    btn.disabled = true;
-    btn.textContent = 'Signing in...';
-
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          username: document.getElementById('loginUser').value.trim(),
-          password: document.getElementById('loginPass').value
-        })
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        errBox.textContent = data.error || 'Invalid credentials.';
-        errBox.style.display = 'block';
-        return;
-      }
-
-      document.getElementById('loginPass').value = '';
-      showAppScreen();
-      await init();
-    } catch {
-      errBox.textContent = 'Unable to connect to server.';
-      errBox.style.display = 'block';
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Sign In to Workshop Portal';
-    }
-  }
-
-  async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-    showLoginScreen();
-  }
-
-  // ============================================================
-  // PORTAL NAVIGATION & INITIALIZATION
-  // ============================================================
-
-  function switchTab(tab) {
-    document.getElementById('viewJo').style.display = tab === 'jo' ? 'block' : 'none';
-    document.getElementById('viewParts').style.display = tab === 'parts' ? 'block' : 'none';
-    document.getElementById('viewEmp').style.display = tab === 'emp' ? 'block' : 'none';
-    document.getElementById('tabBtnJo').classList.toggle('active', tab === 'jo');
-    document.getElementById('tabBtnParts').classList.toggle('active', tab === 'parts');
-    document.getElementById('tabBtnEmp').classList.toggle('active', tab === 'emp');
-  }
-
-  function toggleRegBox() {
-    const box = document.getElementById('regBox');
-    box.style.display = box.style.display === 'block' ? 'none' : 'block';
-  }
-
-  async function init() {
-    const res = await fetch('/api/init', { credentials: 'same-origin' });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Database Error: ' + data.error);
-
-    employeesList = data.employees;
-    partsList = data.parts;
-    servicesList = data.services;
-    allJobOrders = data.jobOrders;
-    document.getElementById('joNumber').value = data.nextJoDisplay;
-
-    const paidRev = allJobOrders
-      .filter(j => j.status === 'Paid')
-      .reduce((acc, j) => acc + Number(j.grand_total), 0);
-    const activeJobs = allJobOrders.filter(j => ['Approved', 'In Progress'].includes(j.status)).length;
-    const quotedJobs = allJobOrders.filter(j => j.status === 'Quoted').length;
-    const lowStock = partsList.filter(p => p.stock_qty <= 10).length;
-
-    document.getElementById('kpiPaidRev').textContent = '₱' + paidRev.toLocaleString('en-PH', { minimumFractionDigits: 2 });
-    document.getElementById('kpiActiveJobs').textContent = activeJobs;
-    document.getElementById('kpiQuotedJobs').textContent = quotedJobs;
-    document.getElementById('kpiLowStock').textContent = lowStock;
-
-    const activeEmps = employeesList.filter(e => e.status === 'Active');
-    document.getElementById('advisorSelect').innerHTML = activeEmps.map(e =>
-      `<option value="${e.employee_id}">${e.full_name} (${e.role})</option>`
-    ).join('');
-
-    document.getElementById('workerSelect').innerHTML = activeEmps.map(e =>
-      `<option value="${e.employee_id}" data-name="${e.full_name}">${e.full_name} — ${e.role}</option>`
-    ).join('');
-
-    const roles = ['Office Secretary', 'Service Advisor', 'Senior Mechanic', 'Auto Detailer', 'Painter', 'Auto Electrician'];
-    const empStatuses = ['Active', 'On Leave', 'Inactive'];
-    document.getElementById('empCrudBody').innerHTML = employeesList.map(e => `
-      <tr>
-        <td><b>${e.emp_display}</b></td>
-        <td><input id="ename_${e.employee_id}" value="${e.full_name}"></td>
-        <td>
-          <select id="erole_${e.employee_id}">
-            ${roles.map(r => `<option value="${r}" ${e.role === r ? 'selected' : ''}>${r}</option>`).join('')}
-          </select>
-        </td>
-        <td><input id="espec_${e.employee_id}" value="${e.specialty || ''}"></td>
-        <td><input id="econtact_${e.employee_id}" value="${e.contact_no || ''}"></td>
-        <td>
-          <select id="estatus_${e.employee_id}">
-            ${empStatuses.map(st => `<option value="${st}" ${e.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-          </select>
-        </td>
-        <td style="display:flex; gap:6px;">
-          <button onclick="updateEmployee('${e.employee_id}')">Update</button>
-          <button class="btn-danger" onclick="deleteEmployee('${e.employee_id}')">Delete</button>
-        </td>
-      </tr>
-    `).join('');
-
-    const pSel = document.getElementById('partSelect');
-    pSel.innerHTML = partsList.map(p =>
-      `<option value="${p.part_id}" data-price="${p.unit_price}" data-stock="${p.stock_qty}" data-name="${p.part_name}">
-        ${p.part_name} (Stock: ${p.stock_qty})
-      </option>`
-    ).join('');
-    syncPartPrice();
-
-    document.getElementById('partsCrudBody').innerHTML = partsList.map(p => `
-      <tr>
-        <td><b>${p.part_code}</b></td>
-        <td><input id="pname_${p.part_id}" value="${p.part_name}"></td>
-        <td><input type="number" id="pprice_${p.part_id}" value="${p.unit_price}"></td>
-        <td><input type="number" id="pstock_${p.part_id}" value="${p.stock_qty}" style="width:80px;"></td>
-        <td style="display:flex; gap:6px;">
-          <button onclick="updatePart('${p.part_id}')">Update</button>
-          <button class="btn-danger" onclick="deletePart('${p.part_id}')">Delete</button>
-        </td>
-      </tr>
-    `).join('');
-
-    const sSel = document.getElementById('serviceSelect');
-    sSel.innerHTML = `<option value="">-- Choose Service Preset or Type Custom Below --</option>` +
-      servicesList.map(s => `<option value="${s.service_name}">${s.service_name} (${s.category})</option>`).join('');
-
-    renderJoTable();
-  }
-
-  function renderJoTable() {
-    const q = document.getElementById('joSearchInput').value.trim().toLowerCase();
-    const stFilter = document.getElementById('joStatusFilter').value;
-    const statuses = ['Quoted', 'Approved', 'In Progress', 'Completed', 'Paid'];
-
-    const filtered = allJobOrders.filter(jo => {
-      const matchesText = !q ||
-        jo.jo_display.toLowerCase().includes(q) ||
-        jo.plate_no.toLowerCase().includes(q) ||
-        jo.full_name.toLowerCase().includes(q);
-      const matchesStatus = !stFilter || jo.status === stFilter;
-      return matchesText && matchesStatus;
-    });
-
-    document.getElementById('joTableBody').innerHTML = filtered.map(jo => `
-      <tr>
-        <td><b>${jo.jo_display}</b></td>
-        <td>${String(jo.jo_date).slice(0,10)}</td>
-        <td>${jo.plate_no}</td>
-        <td>${jo.full_name} <span class="opt">(${jo.cust_display})</span></td>
-        <td>${jo.assigned_workers || '<span class="opt">Parts Only</span>'}</td>
-        <td>₱${Number(jo.grand_total).toLocaleString()}</td>
-        <td>
-          <select onchange="changeJoStatus('${jo.jo_id}', this.value)" style="padding:5px; font-weight:bold;">
-            ${statuses.map(st => `<option value="${st}" ${jo.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-          </select>
-        </td>
-        <td style="display:flex; gap:6px;">
-          <button class="btn-dark btn-sm" onclick="openJoModal('${jo.jo_id}')">View / Print</button>
-          <button class="btn-danger" onclick="deleteJO('${jo.jo_id}')">Delete</button>
-        </td>
-      </tr>
-    `).join('');
-  }
-
-  async function openJoModal(joId) {
-    const res = await fetch(`/api/job-orders/${joId}`, { credentials: 'same-origin' });
-    if (res.status === 401) return showLoginScreen();
-    const jo = await res.json();
-    if (!res.ok) return alert('Error: ' + jo.error);
-
-    document.getElementById('mJoDisplay').textContent = jo.jo_display;
-    document.getElementById('mJoDateStatus').textContent = `Date: ${String(jo.jo_date).slice(0,10)} | Status: ${jo.status}`;
-    document.getElementById('mCustName').textContent = `${jo.full_name} (${jo.cust_display})`;
-    document.getElementById('mCustContact').textContent = `${jo.contact_no}${jo.address ? ' — ' + jo.address : ''}`;
-    document.getElementById('mAdvisor').textContent = jo.advisor_name;
-    document.getElementById('mPlate').textContent = jo.plate_no;
-    document.getElementById('mVehicle').textContent = `${jo.make} ${jo.model}${jo.year_model ? ' (' + jo.year_model + ')' : ''}${jo.color ? ' - ' + jo.color : ''}`;
-    document.getElementById('mNotes').textContent = jo.general_description || 'None';
-    document.getElementById('mGrandTotal').textContent = Number(jo.grand_total).toLocaleString('en-PH', { minimumFractionDigits: 2 });
-    document.getElementById('mSigAdvisor').textContent = `${jo.advisor_name} (Service Advisor)`;
-    document.getElementById('mSigClient').textContent = `${jo.full_name} (${jo.conforme_signed ? 'Conforme Signed' : 'Client Signature'})`;
-
-    document.getElementById('mItemsBody').innerHTML = jo.items.map(it => `
-      <tr>
-        <td>${it.item_type.toUpperCase()}</td>
-        <td>${it.description}${it.part_code ? ' <span class="opt">[' + it.part_code + ']</span>' : ''}</td>
-        <td>${it.worker_name ? `<b>${it.worker_name}</b> <span class="opt">(${it.worker_role})</span>` : '—'}</td>
-        <td>${it.quantity}</td>
-        <td>₱${Number(it.unit_price).toFixed(2)}</td>
-        <td>₱${Number(it.line_total).toFixed(2)}</td>
-      </tr>
-    `).join('');
-
-    document.getElementById('joModal').style.display = 'flex';
-  }
-
-  function closeJoModal() {
-    document.getElementById('joModal').style.display = 'none';
-  }
-
-  function syncPartPrice() {
-    const sel = document.getElementById('partSelect');
-    if (sel.selectedIndex >= 0) {
-      document.getElementById('partPrice').value = sel.options[sel.selectedIndex].dataset.price;
-    }
-  }
-
-  function fillServiceSpec() {
-    const val = document.getElementById('serviceSelect').value;
-    if (val) document.getElementById('serviceSpecInput').value = val;
-  }
-
-  async function addNewServiceCatalog() {
-    const name = prompt('Enter new Service Type name (e.g., Undercoating & Rustproofing):');
-    if (!name || !name.trim()) return;
-    const res = await fetch('/api/services', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ service_name: name.trim(), category: 'Mechanical' })
-    });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Error: ' + data.error);
-    await init();
-    document.getElementById('serviceSpecInput').value = name.trim();
-  }
-
-  async function registerCustomerVehicle() {
-    const payload = {
-      full_name: document.getElementById('regName').value.trim(),
-      contact_no: document.getElementById('regContact').value.trim(),
-      email: document.getElementById('regEmail').value.trim(),
-      address: document.getElementById('regAddress').value.trim(),
-      plate_no: document.getElementById('regPlate').value.trim(),
-      make: document.getElementById('regMake').value.trim(),
-      model: document.getElementById('regModel').value.trim(),
-      year_model: document.getElementById('regYear').value.trim(),
-      color: document.getElementById('regColor').value.trim()
-    };
-    if (!payload.full_name || !payload.contact_no || !payload.plate_no || !payload.make || !payload.model) {
-      return alert('Please complete Full Name, Contact #, Plate No., Make, and Model.');
-    }
-    const res = await fetch('/api/customers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Database Error: ' + data.error);
-    alert(data.message);
-    document.getElementById('regBox').style.display = 'none';
-    document.getElementById('plateInput').value = data.plate_no;
-    lookupPlate();
-  }
-
-  async function lookupPlate() {
-    const plate = document.getElementById('plateInput').value.trim();
-    const res = await fetch(`/api/vehicles/${encodeURIComponent(plate)}`, { credentials: 'same-origin' });
-    if (res.status === 401) return showLoginScreen();
-    if (!res.ok) return alert('Plate number not found!');
-    const v = await res.json();
-    selectedPlateNo = v.plate_no;
-    document.getElementById('custName').value = `${v.full_name} (${v.cust_display})`;
-    document.getElementById('makeModel').value = `${v.make} ${v.model}`;
-  }
-
-  function addPartItem() {
-    const sel = document.getElementById('partSelect');
-    const opt = sel.options[sel.selectedIndex];
-    const qty = parseInt(document.getElementById('partQty').value, 10);
-    const price = parseFloat(document.getElementById('partPrice').value);
-    const availableStock = parseInt(opt.dataset.stock, 10);
-
-    if (!qty || qty <= 0 || isNaN(price)) return alert('Enter valid part quantity and price.');
-    if (qty > availableStock) return alert(`Only ${availableStock} unit(s) of "${opt.dataset.name}" available in stock.`);
-
-    currentItems.push({
-      item_type: 'Part',
-      part_id: sel.value,
-      assigned_employee_id: null,
-      worker_name: '—',
-      description: opt.dataset.name,
-      quantity: qty,
-      unit_price: price
-    });
-    renderItems();
-  }
-
-  function addServiceItem() {
-    const desc = document.getElementById('serviceSpecInput').value.trim();
-    const qty = parseInt(document.getElementById('serviceQty').value, 10);
-    const price = parseFloat(document.getElementById('servicePrice').value);
-    const wSel = document.getElementById('workerSelect');
-    const wOpt = wSel.options[wSel.selectedIndex];
-
-    if (!desc || isNaN(price) || price <= 0) return alert('Enter the specific service description and its price for this vehicle.');
-    currentItems.push({
-      item_type: 'Service',
-      part_id: null,
-      assigned_employee_id: wSel.value,
-      worker_name: wOpt.dataset.name,
-      description: desc,
-      quantity: qty || 1,
-      unit_price: price
-    });
-    document.getElementById('serviceSpecInput').value = '';
-    document.getElementById('servicePrice').value = '';
-    renderItems();
-  }
-
-  function removeLineItem(idx) {
-    currentItems.splice(idx, 1);
-    renderItems();
-  }
-
-  function renderItems() {
-    let sum = 0;
-    document.getElementById('itemsBody').innerHTML = currentItems.map((i, idx) => {
-      const sub = i.quantity * i.unit_price;
-      sum += sub;
-      const badge = i.item_type === 'Part' ? `<span class="badge-part">PART</span>` : `<span class="badge-srv">SERVICE</span>`;
-      return `<tr>
-        <td>${badge}</td>
-        <td>${i.quantity}</td>
-        <td>${i.description}</td>
-        <td><b>${i.worker_name}</b></td>
-        <td>₱${i.unit_price.toFixed(2)}</td>
-        <td>₱${sub.toFixed(2)}</td>
-        <td><button class="btn-danger" onclick="removeLineItem(${idx})">Remove</button></td>
-      </tr>`;
-    }).join('');
-    document.getElementById('grandTotal').textContent = sum.toLocaleString('en-PH', { minimumFractionDigits: 2 });
-  }
-
-  async function submitJobOrder() {
-    if (!selectedPlateNo || currentItems.length === 0) return alert('Search a vehicle by Plate No. and add at least 1 Part or Service.');
-    const res = await fetch('/api/job-orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({
-        plate_no: selectedPlateNo,
-        prepared_by_emp_id: document.getElementById('advisorSelect').value,
-        general_description: document.getElementById('genDesc').value.trim(),
-        conforme_signed: document.getElementById('conformeCheck').checked,
-        items: currentItems
-      })
-    });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Database Error: ' + data.error);
-    alert(data.message);
-    currentItems = [];
-    renderItems();
-    init();
-  }
-
-  async function changeJoStatus(joId, newStatus) {
-    const res = await fetch(`/api/job-orders/${joId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ status: newStatus })
-    });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) {
-      alert('Database Error: ' + data.error);
-      return init();
-    }
-    if (newStatus === 'Approved') alert('Status set to Approved! Part inventory deducted automatically.');
-    init();
-  }
-
-  async function deleteJO(joId) {
-    if (!confirm('Delete this Job Order and its line items from MongoDB?')) return;
-    const res = await fetch(`/api/job-orders/${joId}`, { method: 'DELETE', credentials: 'same-origin' });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Error: ' + data.error);
-    init();
-  }
-
-  // ============================================================
-  // EMPLOYEE CRUD FUNCTIONS
-  // ============================================================
-
-  async function createEmployee() {
-    const payload = {
-      full_name: document.getElementById('newEmpName').value.trim(),
-      role: document.getElementById('newEmpRole').value,
-      specialty: document.getElementById('newEmpSpec').value.trim(),
-      contact_no: document.getElementById('newEmpContact').value.trim(),
-      status: 'Active'
-    };
-    if (!payload.full_name) return alert('Enter employee full name.');
-    const res = await fetch('/api/employees', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Error: ' + data.error);
-    document.getElementById('newEmpName').value = '';
-    document.getElementById('newEmpSpec').value = '';
-    document.getElementById('newEmpContact').value = '';
-    init();
-  }
-
-  async function updateEmployee(id) {
-    const payload = {
-      full_name: document.getElementById(`ename_${id}`).value.trim(),
-      role: document.getElementById(`erole_${id}`).value,
-      specialty: document.getElementById(`espec_${id}`).value.trim(),
-      contact_no: document.getElementById(`econtact_${id}`).value.trim(),
-      status: document.getElementById(`estatus_${id}`).value
-    };
-    const res = await fetch(`/api/employees/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Error: ' + data.error);
-    alert(data.message);
-    init();
-  }
-
-  async function deleteEmployee(id) {
-    if (!confirm('Delete this employee profile?')) return;
-    const res = await fetch(`/api/employees/${id}`, { method: 'DELETE', credentials: 'same-origin' });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Error: ' + data.error);
-    init();
-  }
-
-  // ============================================================
-  // PARTS CRUD FUNCTIONS
-  // ============================================================
-
-  async function createPart() {
-    const payload = {
-      part_code: document.getElementById('newPartCode').value.trim(),
-      part_name: document.getElementById('newPartName').value.trim(),
-      unit_price: parseFloat(document.getElementById('newPartPrice').value),
-      stock_qty: parseInt(document.getElementById('newPartStock').value, 10)
-    };
-    if (!payload.part_code || !payload.part_name || isNaN(payload.unit_price)) {
-      return alert('Complete Part Code, Part Name, and Unit Price.');
-    }
-    const res = await fetch('/api/parts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Error: ' + data.error);
-    document.getElementById('newPartCode').value = '';
-    document.getElementById('newPartName').value = '';
-    document.getElementById('newPartPrice').value = '';
-    init();
-  }
-
-  async function updatePart(id) {
-    const payload = {
-      part_name: document.getElementById(`pname_${id}`).value.trim(),
-      unit_price: parseFloat(document.getElementById(`pprice_${id}`).value),
-      stock_qty: parseInt(document.getElementById(`pstock_${id}`).value, 10)
-    };
-    const res = await fetch(`/api/parts/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Error: ' + data.error);
-    alert(data.message);
-    init();
-  }
-
-  async function deletePart(id) {
-    if (!confirm('Delete this spare part from inventory?')) return;
-    const res = await fetch(`/api/parts/${id}`, { method: 'DELETE', credentials: 'same-origin' });
-    if (res.status === 401) return showLoginScreen();
-    const data = await res.json();
-    if (!res.ok) return alert('Error: ' + data.error);
-    init();
-  }
-
-  // Boot by checking admin session first
-  checkAuthAndBoot();
-</script>
+  <div id="toast" class="notice hidden" role="status" aria-live="polite" style="position:fixed;right:16px;bottom:16px;z-index:40;max-width:420px"></div>
+  <script src="/app.js" defer></script>
 </body>
 </html>
