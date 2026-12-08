@@ -1,9 +1,13 @@
 (() => {
   const state = {
     user: null,
-    data: { employees: [], parts: [], services: [], customers: [], vehicles: [], jobOrders: [] },
+    data: {
+      employees: [], preparedByOptions: [], parts: [], services: [],
+      customers: [], vehicles: [], jobOrders: []
+    },
     items: [],
     editingId: null,
+    originalPreparedById: null,
     editAuthorization: null,
     viewedOrder: null,
     viewedCustomerId: null,
@@ -29,6 +33,13 @@
       : date.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
   };
   const idValue = (value) => /^[a-f\d]{24}$/i.test(String(value || '')) ? String(value) : '';
+  const preparedByMarkup = (name, accountId) => {
+    const label = escapeHTML(name || '—');
+    const id = accountId === 'admin' ? 'admin' : idValue(accountId);
+    return id
+      ? `<button type="button" class="prepared-by-link" data-view-prepared-person="${id}">${label}</button>`
+      : label;
+  };
   const roles = [
     'Office Secretary', 'Service Advisor', 'Senior Mechanic', 'Auto Detailer',
     'Painter', 'Auto Electrician', 'Body & Paint Specialist'
@@ -414,9 +425,10 @@
       `<tr><td>${escapeHTML(order.jo_display)}</td><td>${displayDate(order.created_at)}</td>
       <td>${escapeHTML(order.full_name)}</td>
       <td>${escapeHTML(order.make)} ${escapeHTML(order.model)}</td><td>${escapeHTML(order.plate_no)}</td>
+      <td>${preparedByMarkup(order.prepared_by_name, order.prepared_by_id)}</td>
       <td>${money(order.grand_total)}</td><td>${escapeHTML(order.status)}</td>
       <td><button class="btn-dark btn-sm" data-view-order="${idValue(order.jo_id)}">VIEW</button></td></tr>`
-    ).join('') || '<tr><td colspan="8">No quotations found.</td></tr>';
+    ).join('') || '<tr><td colspan="9">No quotations found.</td></tr>';
   }
 
   function renderJobs() {
@@ -477,16 +489,16 @@
     $('partTable').innerHTML = records.map((part) => {
       const id = idValue(part.part_id);
       if (state.user.role !== 'Admin') {
-        return `<tr><td>${escapeHTML(part.part_code)}</td><td>${escapeHTML(part.part_name)}</td>
+        return `<tr><td>${escapeHTML(part.part_name)}</td>
           <td>${money(part.unit_price)}</td><td>${escapeHTML(part.stock_qty)}</td></tr>`;
       }
-      return `<tr data-part-row="${id}"><td>${escapeHTML(part.part_code)}</td>
+      return `<tr data-part-row="${id}">
         <td><input data-field="part_name" value="${escapeHTML(part.part_name)}"></td>
         <td><input data-field="unit_price" type="number" min="0" step="0.01" value="${Number(part.unit_price)}"></td>
         <td><input data-field="stock_qty" type="number" min="0" step="1" value="${Number(part.stock_qty)}"></td>
         <td><div class="row-actions"><button class="btn-sm" data-update-part="${id}">Save</button>
         <button class="btn-sm btn-danger" data-delete-part="${id}">Delete</button></div></td></tr>`;
-    }).join('') || `<tr><td colspan="${state.user.role === 'Admin' ? 5 : 4}">No parts found.</td></tr>`;
+    }).join('') || `<tr><td colspan="${state.user.role === 'Admin' ? 4 : 3}">No parts found.</td></tr>`;
   }
 
   function renderServices() {
@@ -503,17 +515,27 @@
     }).join('') || `<tr><td colspan="${state.user.role === 'Admin' ? 3 : 2}">No service types found.</td></tr>`;
   }
 
+  function populatePreparedByOptions() {
+    const select = $('preparedBySelect');
+    const selectedId = select.value;
+    const selectedOption = [...select.options].find((option) => option.value === selectedId);
+    const availableIds = new Set(state.data.preparedByOptions.map((person) => person.account_id));
+    const retainedSelection = selectedId && selectedOption && !availableIds.has(selectedId)
+      ? `<option value="${escapeHTML(selectedId)}" selected${selectedOption.disabled ? ' disabled' : ''}${selectedOption.dataset.historical ? ' data-historical="true"' : ''}>${escapeHTML(selectedOption.textContent)}${selectedOption.dataset.historical ? '' : ' (selected)'}</option>`
+      : '';
+    select.innerHTML = `<option value="">Select a person</option>${retainedSelection}${state.data.preparedByOptions.map((person) =>
+      `<option value="${escapeHTML(person.account_id)}">${escapeHTML(person.full_name)} (${escapeHTML(person.role)}${person.position ? ` — ${escapeHTML(person.position)}` : ''})</option>`
+    ).join('')}`;
+    select.value = selectedId;
+  }
+
   function populateEditorOptions() {
     const vehicleOptions = state.data.vehicles.map((vehicle) =>
       `<option value="${escapeHTML(vehicle.plate_no)}">${escapeHTML(vehicle.plate_no)} — ${escapeHTML(vehicle.full_name)} — ${escapeHTML(vehicle.make)} ${escapeHTML(vehicle.model)}</option>`
     ).join('');
     $('plateSelect').innerHTML = `<option value="">Select registered vehicle</option>${vehicleOptions}`;
+    populatePreparedByOptions();
     const activeEmployees = state.data.employees.filter((employee) => employee.status === 'Active');
-    $('advisorSelect').innerHTML = activeEmployees.map((employee) =>
-      `<option value="${idValue(employee.employee_id)}">${escapeHTML(employee.full_name)} (${escapeHTML(employee.role)})</option>`
-    ).join('');
-    $('advisorSelect').disabled = state.user.role === 'Employee';
-    if (state.user.role === 'Employee') $('advisorSelect').value = state.user.id;
     $('workerSelect').innerHTML = activeEmployees.map((employee) =>
       `<option value="${idValue(employee.employee_id)}">${escapeHTML(employee.full_name)} — ${escapeHTML(employee.role)}</option>`
     ).join('');
@@ -560,9 +582,12 @@
 
   function clearEditor() {
     state.editingId = null;
+    state.originalPreparedById = null;
     state.editAuthorization = null;
     state.items = [];
     $('editorTitle').textContent = 'Create Quotation';
+    $('preparedBySelect').value = '';
+    populatePreparedByOptions();
     $('genDesc').value = '';
     $('plateSelect').disabled = false;
     $('plateSelect').value = '';
@@ -594,7 +619,18 @@
     $('plateSelect').disabled = true;
     $('editorCustomer').value = `${order.full_name} (${order.cust_display})`;
     $('genDesc').value = order.general_description || '';
-    $('advisorSelect').value = order.prepared_by_emp_id || '';
+    const preparedById = order.prepared_by_id ||
+      (order.prepared_by_name ? '__historical_without_id__' : '');
+    if (preparedById && ![...$('preparedBySelect').options].some((option) => option.value === preparedById)) {
+      const historicalOption = document.createElement('option');
+      historicalOption.value = preparedById;
+      historicalOption.textContent = `${order.prepared_by_name || 'Historical person'} (unavailable)`;
+      historicalOption.dataset.historical = 'true';
+      historicalOption.disabled = true;
+      $('preparedBySelect').append(historicalOption);
+    }
+    state.originalPreparedById = preparedById;
+    if (preparedById) $('preparedBySelect').value = preparedById;
     const hasDownpayment = Number(order.downpayment_amount) > 0;
     $('approvedWithDownpayment').checked = Boolean(order.approved_with_downpayment || hasDownpayment);
     $('downpaymentAmount').value = hasDownpayment ? Number(order.downpayment_amount).toFixed(2) : '';
@@ -617,7 +653,10 @@
     $('mCustName').textContent = `${order.full_name} (${order.cust_display})`;
     $('mCustContact').textContent = [order.contact_no, order.email].filter(Boolean).join(' · ') || '—';
     $('mAddress').textContent = order.address || '—';
-    $('mAdvisor').textContent = order.advisor_name || '—';
+    $('mPreparedBy').innerHTML = preparedByMarkup(
+      order.prepared_by_name || order.advisor_name,
+      order.prepared_by_id
+    );
     $('mPlate').textContent = order.plate_no || '—';
     $('mVehicle').textContent = [order.make, order.model, order.year_model, order.color].filter(Boolean).join(' · ') || '—';
     $('mNotes').textContent = order.general_description || '—';
@@ -769,9 +808,9 @@
     if (checked && (!Number.isFinite(downpayment) || downpayment <= 0 || downpayment > total)) {
       return toast('Enter a positive downpayment no greater than the Grand Total.', true);
     }
+    const editingId = state.editingId;
     const payload = {
       plate_no: $('plateSelect').value,
-      prepared_by_emp_id: $('advisorSelect').value,
       general_description: $('genDesc').value.trim(),
       approved_with_downpayment: checked,
       downpayment_amount: checked ? downpayment : 0,
@@ -784,8 +823,14 @@
         unit_price: item.unit_price
       }))
     };
+    const preparedById = $('preparedBySelect').value;
+    if (!editingId && !preparedById) {
+      return toast('Select a person for Prepared By.', true);
+    }
+    if (!editingId || preparedById !== state.originalPreparedById) {
+      payload.prepared_by_id = preparedById;
+    }
     if (!payload.plate_no) return toast('Select a registered vehicle.', true);
-    const editingId = state.editingId;
     const headers = {};
     if (state.editAuthorization) headers['x-edit-authorization'] = state.editAuthorization;
     try {
@@ -1024,6 +1069,7 @@
         $('profileEmergency').value = data.employee.emergency_contact;
         $('profileBio').value = data.employee.bio;
       }
+      if (data.role === 'Admin') await loadAccessCodeStatus();
     } catch (error) { toast(error.message, true); }
   }
 
@@ -1061,15 +1107,61 @@
     } catch (error) { toast(error.message, true); }
   }
 
+  async function loadAccessCodeStatus() {
+    const result = await api('/api/admin/access-code');
+    $('accessCodeStatus').textContent = result.configured
+      ? 'An access code is currently configured.'
+      : 'No access code is currently configured.';
+    $('maskedCurrentAccessCode').classList.toggle('hidden', !result.configured);
+  }
+
+  function cancelAccessCodeChange() {
+    $('newAccessCode').value = '';
+    $('confirmAccessCode').value = '';
+    $('newAccessCode').type = 'password';
+    $('confirmAccessCode').type = 'password';
+    $('toggleAccessCodeVisibility').textContent = 'Show New Code';
+    $('toggleAccessCodeVisibility').setAttribute('aria-pressed', 'false');
+  }
+
   async function setAccessCode() {
+    const code = $('newAccessCode').value;
+    if (code !== $('confirmAccessCode').value) {
+      return toast('The new access code and confirmation do not match.', true);
+    }
+    if (code.length < 8 || code.length > 128) {
+      return toast('Access code must be 8–128 characters.', true);
+    }
+    const button = $('saveAccessCodeBtn');
+    button.disabled = true;
     try {
       const result = await api('/api/admin/access-code', {
         method: 'POST',
-        body: JSON.stringify({ access_code: $('newAccessCode').value })
+        body: JSON.stringify({ access_code: code })
       });
-      $('newAccessCode').value = '';
+      cancelAccessCodeChange();
+      $('accessCodeStatus').textContent = 'An access code is currently configured.';
+      $('maskedCurrentAccessCode').classList.remove('hidden');
       toast(result.message);
     } catch (error) { toast(error.message, true); }
+    finally { button.disabled = false; }
+  }
+
+  async function openPreparedByDetails(accountId) {
+    if (accountId !== 'admin' && !idValue(accountId)) {
+      return toast('Prepared By profile is unavailable.', true);
+    }
+    try {
+      const employee = await api(`/api/prepared-by/${encodeURIComponent(accountId)}`);
+      $('employeeDetailsName').textContent = employee.full_name || '—';
+      $('employeeDetailsId').textContent = employee.emp_display || employee.employee_id || '';
+      $('employeeDetailsRole').textContent = employee.role || '—';
+      $('employeeDetailsContact').textContent = employee.contact_no || '—';
+      $('employeeDetailsStatus').textContent = employee.status || '—';
+      $('employeeDetailsModal').style.display = 'flex';
+    } catch (error) {
+      toast(error.message || 'Prepared By profile is unavailable.', true);
+    }
   }
 
   async function loadReports() {
@@ -1120,6 +1212,11 @@ After: ${escapeHTML(JSON.stringify(log.after || null, null, 2))}</pre></details>
       if (button) switchPage(button.dataset.page);
     });
     document.addEventListener('click', (event) => {
+      const preparedBy = event.target.closest('[data-view-prepared-person]');
+      if (preparedBy) {
+        openPreparedByDetails(preparedBy.dataset.viewPreparedPerson);
+        return;
+      }
       const go = event.target.closest('[data-go]');
       if (go) switchPage(go.dataset.go);
       const view = event.target.closest('[data-view-order]');
@@ -1211,6 +1308,9 @@ After: ${escapeHTML(JSON.stringify(log.after || null, null, 2))}</pre></details>
       $('customerProfileModal').style.display = 'none';
       state.viewedCustomerId = null;
     });
+    $('closeEmployeeDetailsBtn').addEventListener('click', () => {
+      $('employeeDetailsModal').style.display = 'none';
+    });
     $('createEmployeeBtn').addEventListener('click', createEmployee);
     $('createPartBtn').addEventListener('click', createPart);
     $('createServiceBtn').addEventListener('click', createService);
@@ -1247,6 +1347,14 @@ After: ${escapeHTML(JSON.stringify(log.after || null, null, 2))}</pre></details>
     $('saveProfileBtn').addEventListener('click', saveProfile);
     $('changePasswordBtn').addEventListener('click', changePassword);
     $('saveAccessCodeBtn').addEventListener('click', setAccessCode);
+    $('cancelAccessCodeBtn').addEventListener('click', cancelAccessCodeChange);
+    $('toggleAccessCodeVisibility').addEventListener('click', () => {
+      const show = $('newAccessCode').type === 'password';
+      $('newAccessCode').type = show ? 'text' : 'password';
+      $('confirmAccessCode').type = show ? 'text' : 'password';
+      $('toggleAccessCodeVisibility').textContent = show ? 'Hide New Code' : 'Show New Code';
+      $('toggleAccessCodeVisibility').setAttribute('aria-pressed', String(show));
+    });
   }
 
   bindEvents();

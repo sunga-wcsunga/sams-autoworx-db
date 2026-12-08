@@ -55,6 +55,7 @@
     .notice { padding: 10px 12px; border-radius: 5px; margin: 10px 0; background: #eff6ff; }
     .error { background: #fee2e2; color: #991b1b; }
     .modal-backdrop { display: none; position: fixed; inset: 0; background: #0009; z-index: 20; justify-content: center; align-items: center; padding: 16px; }
+    #employeeDetailsModal { z-index: 30; }
     .modal-sheet { width: min(900px, 100%); max-height: 92vh; overflow-y: auto; background: white; padding: 22px; border-radius: 8px; box-shadow: 0 10px 30px #0005; }
     .receipt-head { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 14px; }
     .receipt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: #f8fafc; padding: 12px; margin-bottom: 12px; }
@@ -62,6 +63,8 @@
     .modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
     .muted { color: #64748b; font-size: 12px; }
     .login-error { color: #b91c1c; margin: 8px 0; }
+    .prepared-by-link { padding: 0; background: none; color: #1d4ed8; text-decoration: underline; font-weight: normal; }
+    .prepared-by-link:hover { background: none; color: #1e40af; }
     @media (max-width: 850px) {
       body { padding: 10px; } .grid-4, .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid { grid-template-columns: 1fr 1fr; } .header { align-items: flex-start; flex-direction: column; }
@@ -160,7 +163,7 @@
             <div class="grid">
               <div class="field"><label>Vehicle Plate *</label><select id="plateSelect"></select></div>
               <div class="field"><label>Customer</label><input id="editorCustomer" readonly></div>
-              <div class="field"><label>Prepared By</label><select id="advisorSelect"></select></div>
+              <div class="field"><label for="preparedBySelect">Prepared By *</label><select id="preparedBySelect" required><option value="">Select a person</option></select></div>
             </div>
             <div class="field"><label>General Notes</label><input id="genDesc" maxlength="500"></div>
             <div class="grid-2">
@@ -198,7 +201,7 @@
             <input id="quotationSearch" placeholder="Search number, customer, plate">
             <select id="quotationStatus"><option value="">All quotation statuses</option><option>Quoted</option></select>
           </div>
-          <div class="table-wrap"><table class="quotation-table"><thead><tr><th>JO / Quotation #</th><th>Date Created</th><th>Customer</th><th>Vehicle</th><th>Plate</th><th>Grand Total</th><th>Status</th><th>Actions</th></tr></thead><tbody id="quotationTable"></tbody></table></div>
+          <div class="table-wrap"><table class="quotation-table"><thead><tr><th>JO / Quotation #</th><th>Date Created</th><th>Customer</th><th>Vehicle</th><th>Plate</th><th>Prepared By</th><th>Grand Total</th><th>Status</th><th>Actions</th></tr></thead><tbody id="quotationTable"></tbody></table></div>
         </section>
       </section>
 
@@ -236,7 +239,7 @@
             <button type="button" id="createPartBtn">Add Part</button>
           </div>
           <div class="filter-bar"><input id="partSearch" placeholder="Search part code or name"></div>
-          <div class="table-wrap"><table><thead><tr><th>Code</th><th>Part Name</th><th>Unit Price</th><th>Stock</th><th data-admin>Actions</th></tr></thead><tbody id="partTable"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>Part Name</th><th>Unit Price</th><th>Stock</th><th data-admin>Actions</th></tr></thead><tbody id="partTable"></tbody></table></div>
         </section>
       </section>
 
@@ -281,7 +284,21 @@
           <div class="hidden" data-admin id="accessCodePanel">
             <hr><h3>Manage Employee Job-Order Access Code</h3>
             <p class="muted">Employees may use this code once to edit an eligible Quoted Job Order. The stored value is salted and hashed.</p>
-            <div class="grid-2"><div class="field"><label>New Access Code (8+ characters)</label><input id="newAccessCode" type="password" autocomplete="new-password"></div><button type="button" id="saveAccessCodeBtn">Set / Reset Access Code</button></div>
+            <section class="card" aria-live="polite">
+              <h4>CURRENT ACCESS CODE</h4>
+              <p id="accessCodeStatus" class="muted">Checking configuration…</p>
+              <p id="maskedCurrentAccessCode" class="hidden"><b>Current Access Code:</b> <span aria-label="Masked access code">••••••••</span></p>
+            </section>
+            <h4>NEW ACCESS CODE</h4>
+            <div class="grid-2">
+              <div class="field"><label for="newAccessCode">New Access Code (8–128 characters)</label><input id="newAccessCode" type="password" autocomplete="new-password"></div>
+              <div class="field"><label for="confirmAccessCode">Confirm New Access Code</label><input id="confirmAccessCode" type="password" autocomplete="new-password"></div>
+            </div>
+            <div class="toolbar">
+              <button type="button" class="btn-dark btn-sm" id="toggleAccessCodeVisibility" aria-pressed="false">Show New Code</button>
+              <button type="button" id="saveAccessCodeBtn">Save New Access Code</button>
+              <button type="button" class="btn-dark" id="cancelAccessCodeBtn">Cancel</button>
+            </div>
           </div>
         </section>
       </section>
@@ -329,7 +346,7 @@
     <section class="modal-sheet">
       <header class="receipt-head"><div><h2 id="modalTitle" style="margin:0">Job Order</h2><div id="mJoDateStatus"></div><p><b>Date Created:</b> <span id="mJoCreatedAt"></span></p></div><div id="mJoDisplay" style="font-weight:bold;font-size:18px"></div></header>
       <div class="receipt-grid">
-        <div><p><b>Customer:</b> <span id="mCustName"></span></p><p><b>Contact / Email:</b> <span id="mCustContact"></span></p><p><b>Address:</b> <span id="mAddress"></span></p><p><b>Advisor:</b> <span id="mAdvisor"></span></p></div>
+        <div><p><b>Customer:</b> <span id="mCustName"></span></p><p><b>Contact / Email:</b> <span id="mCustContact"></span></p><p><b>Address:</b> <span id="mAddress"></span></p><p><b>Prepared By:</b> <span id="mPreparedBy"></span></p></div>
         <div><p><b>Plate:</b> <span id="mPlate"></span></p><p><b>Vehicle:</b> <span id="mVehicle"></span></p><p><b>Notes:</b> <span id="mNotes"></span></p></div>
       </div>
       <div class="table-wrap"><table><thead><tr><th>Type</th><th>Description</th><th>Assigned Employee</th><th>Qty</th><th>Unit Price</th><th>Line Total</th></tr></thead><tbody id="mItemsBody"></tbody></table></div>
@@ -347,6 +364,21 @@
         <button type="button" class="btn-dark" id="printBtn">Print</button>
         <button type="button" id="closeModalBtn">Close</button>
       </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="employeeDetailsModal" role="dialog" aria-modal="true" aria-labelledby="employeeDetailsTitle">
+    <section class="modal-sheet" style="max-width:560px">
+      <header class="receipt-head">
+        <div><h2 id="employeeDetailsTitle" style="margin:0">Prepared By Details</h2><p id="employeeDetailsId" class="muted"></p></div>
+      </header>
+      <div class="receipt-grid">
+        <p><b>Full Name:</b> <span id="employeeDetailsName"></span></p>
+        <p><b>Position / Role:</b> <span id="employeeDetailsRole"></span></p>
+        <p><b>Contact Number:</b> <span id="employeeDetailsContact"></span></p>
+        <p><b>Employment Status:</b> <span id="employeeDetailsStatus"></span></p>
+      </div>
+      <div class="modal-actions"><button type="button" class="btn-dark" id="closeEmployeeDetailsBtn">Close</button></div>
     </section>
   </div>
 
